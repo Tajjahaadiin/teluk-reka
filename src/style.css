@@ -1,0 +1,13 @@
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: #075c68;
+  color: #fff0ce;
+  font: 1.1rem/1.6 system-ui, sans-serif;
+}
+main { padding: 1.5rem; }
+h1 { margin: 0; font-size: clamp(2.5rem, 12vw, 7rem); line-height: 1; letter-spacing: -.06em; }
+main > p:first-child, li::marker { color: #f3b744; font-weight: bold; }
+li { padding-block: .5rem; }
