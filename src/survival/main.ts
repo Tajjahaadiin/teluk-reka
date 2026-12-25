@@ -20,8 +20,24 @@ const canvas = document.getElementById('world') as HTMLCanvasElement
 const pauseDialog = document.getElementById('pause') as HTMLElement
 const resumeButton = document.getElementById('resume') as HTMLButtonElement | null
 const resetButton = document.getElementById('reset') as HTMLButtonElement | null
+const mainMenuPauseBtn = document.getElementById('btn-main-menu') as HTMLButtonElement | null
+const bootLoaderEl = document.getElementById('boot-loader') as HTMLElement | null
+const bootBarFillEl = document.getElementById('boot-bar-fill') as HTMLElement | null
+const bootStatusEl = document.getElementById('boot-status') as HTMLElement | null
+const mainMenuEl = document.getElementById('main-menu') as HTMLElement | null
+const menuProgressEl = document.getElementById('menu-progress') as HTMLElement | null
+const menuProgressFillEl = document.getElementById('menu-progress-fill') as HTMLElement | null
+const menuBtnPlay = document.getElementById('menu-btn-play') as HTMLButtonElement | null
+const menuBtnMaps = document.getElementById('menu-btn-maps') as HTMLButtonElement | null
+const menuBtnAudio = document.getElementById('menu-btn-audio') as HTMLButtonElement | null
 const reticle = document.getElementById('reticle') as HTMLElement
 const cameraModeLabel = document.getElementById('camera-mode')
+
+function setBootProgress(ratio: number, statusText: string) {
+  if (bootBarFillEl) bootBarFillEl.style.transform = `scaleX(${Math.max(0.08, Math.min(1, ratio)).toFixed(3)})`
+  if (bootStatusEl) bootStatusEl.textContent = statusText
+}
+setBootProgress(0.28, 'Menginisialisasi WebGL & Arena 3D...')
 
 const context = canvas.getContext('webgl2', { antialias: true })
 if (!context) throw new Error('WebGL tidak tersedia.')
@@ -108,6 +124,7 @@ const state = motor.state
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
 let paused = false
+let inMainMenu = Boolean(mainMenuEl)
 let time = 0
 let last = performance.now()
 let raf = 0
@@ -178,7 +195,6 @@ function handleEvents(events: readonly CombatEvent[]) {
     } else if (ev.type === 'bossSkill') {
       cameraFx.addShake(0.16)
       hud.showBossSkill(ev.skillName, ev.color)
-      hud.showBanner(`⚡ ${ev.skillName.toUpperCase()}`, `${ev.bossName} mengaktifkan skill unik!`, 'enrage')
     } else if (ev.type === 'perfectDodge') {
       cameraFx.addFovKick(2.2)
       hud.showBanner('PERFECT DODGE!', '+20 Stamina', 'intro')
@@ -312,6 +328,7 @@ const hud = createCombatHud({
     sfx.toggleMute()
   },
   onSelectMap: mapIndex => {
+    exitMainMenu()
     engine.selectMap(mapIndex)
     hud.setMapModalOpen(false)
     input.resume()
@@ -338,6 +355,66 @@ const hud = createCombatHud({
     loadCurrentMap(true)
     canvas.focus({ preventScroll: true })
   },
+})
+
+function syncMainMenuUi() {
+  if (!menuProgressEl || !menuBtnPlay) return
+  const cleared = engine.state.clearedMaps.length
+  const relics = engine.state.unlockedRelics.length
+  const nextMap = Math.min(BOSS_ROSTER.length, engine.state.unlockedMaps)
+  menuProgressEl.textContent = `✓ ${cleared}/${BOSS_ROSTER.length} Wilayah Direbut · ${relics} Relic Aktif`
+  if (menuProgressFillEl) {
+    menuProgressFillEl.style.transform = `scaleX(${Math.max(0, Math.min(1, cleared / BOSS_ROSTER.length)).toFixed(4)})`
+  }
+  menuBtnPlay.textContent = cleared > 0 ? `⚔ Lanjutkan — Map ${nextMap}` : '⚔ Mulai Duel — Map 1'
+  if (menuBtnAudio) {
+    menuBtnAudio.textContent = sfx.muted ? '🔇 Audio: Mati' : '🔊 Audio: Aktif'
+  }
+}
+
+function enterMainMenu() {
+  if (!mainMenuEl) return
+  inMainMenu = true
+  paused = false
+  pauseDialog.hidden = true
+  hud.setMapModalOpen(false)
+  input.exitLock()
+  document.body.classList.add('on-main-menu')
+  mainMenuEl.hidden = false
+  syncMainMenuUi()
+}
+
+function exitMainMenu() {
+  if (!inMainMenu) return
+  inMainMenu = false
+  document.body.classList.remove('on-main-menu')
+  if (mainMenuEl) mainMenuEl.hidden = true
+  last = performance.now()
+}
+
+menuBtnPlay?.addEventListener('click', () => {
+  const startIdx = Math.min(BOSS_ROSTER.length - 1, Math.max(0, engine.state.unlockedMaps - 1))
+  engine.selectMap(startIdx)
+  exitMainMenu()
+  input.resume()
+  setPaused(false)
+  loadCurrentMap(true)
+  canvas.focus({ preventScroll: true })
+})
+
+menuBtnMaps?.addEventListener('click', () => {
+  hud.setMapModalOpen(true)
+})
+
+menuBtnAudio?.addEventListener('click', () => {
+  sfx.toggleMute()
+  syncMainMenuUi()
+})
+
+mainMenuPauseBtn?.addEventListener('click', () => {
+  input.resume()
+  setPaused(false)
+  enterMainMenu()
 })
 
 function setPaused(value: boolean) {
@@ -378,16 +455,16 @@ const input = bindCombatInput(canvas, {
       input.resume()
       return
     }
-    if (value && engine.state.status !== 'fighting') {
+    if (value && (inMainMenu || engine.state.status !== 'fighting')) {
       input.resume()
       return
     }
     setPaused(value)
   },
   onPointerLockChange: locked => {
-    hud.setPointerLocked(locked, engine.state.status === 'fighting' && !paused && !hud.isMapModalOpen())
+    hud.setPointerLocked(locked, !inMainMenu && engine.state.status === 'fighting' && !paused && !hud.isMapModalOpen())
   },
-  isUiOpen: () => hud.isMapModalOpen() || engine.state.status !== 'fighting',
+  isUiOpen: () => inMainMenu || hud.isMapModalOpen() || engine.state.status !== 'fighting',
 })
 
 resumeButton?.addEventListener('click', () => {
@@ -410,6 +487,14 @@ const weaponByDigit: Record<string, WeaponId> = {
 
 window.addEventListener('keydown', e => {
   if (e.repeat || paused) return
+
+  if (inMainMenu) {
+    if (e.code === 'KeyN') {
+      e.preventDefault()
+      hud.setMapModalOpen(!hud.isMapModalOpen())
+    }
+    return
+  }
 
   if (e.code === 'KeyN') {
     e.preventDefault()
@@ -472,17 +557,96 @@ function resize() {
 }
 addEventListener('resize', resize)
 resize()
+setBootProgress(0.68, 'Menyiapkan 14 Bos Cyborg & Shader...')
 const requestedMap = Number(new URLSearchParams(location.search).get('map'))
-if (Number.isInteger(requestedMap) && requestedMap >= 1 && requestedMap <= BOSS_ROSTER.length) {
+const hasDirectMap = Number.isInteger(requestedMap) && requestedMap >= 1 && requestedMap <= BOSS_ROSTER.length
+if (hasDirectMap) {
   engine.state.unlockedMaps = Math.max(engine.state.unlockedMaps, requestedMap)
   engine.selectMap(requestedMap - 1)
+  exitMainMenu()
 }
-loadCurrentMap(true)
+loadCurrentMap(hasDirectMap)
+syncMainMenuUi()
+setBootProgress(1.0, 'Siap bertarung!')
+if (bootLoaderEl) {
+  setTimeout(() => {
+    bootLoaderEl.classList.add('done')
+    if (inMainMenu && mainMenuEl) mainMenuEl.hidden = false
+  }, 380)
+} else if (inMainMenu && mainMenuEl) {
+  mainMenuEl.hidden = false
+}
 
 function frame(now: number) {
   raf = requestAnimationFrame(frame)
   const rawDt = paused ? 0 : Math.min((now - last) / 1000, 0.05)
   last = now
+
+  if (inMainMenu) {
+    time += rawDt
+
+    // Heroic 3/4 live diorama framed cleanly in the right 62% of viewport (free of left scrim!)
+    const playerX = 2.4
+    const playerZ = 6.2
+    const playerY = arenaHeight(playerX, playerZ)
+    wrapper.position.set(playerX, playerY, playerZ)
+    wrapper.rotation.set(0, Math.PI * 0.86, 0)
+    contact.position.set(playerX, playerY + 0.012, playerZ)
+    contact.scale.setScalar(1)
+    contact.visible = true
+    motions.update(rawDt, 0, 0, 0, true, reduced.matches)
+    heldWeapon.setGlow(1.35)
+    heldWeapon.update(rawDt)
+
+    const boss = engine.state.boss
+    boss.x = 0.6
+    boss.z = -1.6
+    boss.y = arenaHeight(boss.x, boss.z) + boss.config.heightOffset
+    boss.yaw = 0.24
+
+    const sway = Math.sin(time * 0.45) * 0.65
+    camera.position.set(4.8 + sway, 4.1 + Math.sin(time * 0.7) * 0.18, 12.6)
+    camera.lookAt(-1.6, 1.55, 1.2)
+    arena.update(time)
+    sky.position.copy(camera.position)
+    world.sync(boss, [], time, sun, hemi, fog)
+    hud.update(
+      {
+        hp: engine.state.hp,
+        maxHp: engine.state.maxHp,
+        stamina: engine.state.stamina,
+        maxStamina: engine.state.maxStamina,
+        potions: engine.state.potions,
+        maxPotions: engine.state.maxPotions,
+        blasterAmmo: engine.state.blasterAmmo,
+        maxBlasterAmmo: engine.state.maxBlasterAmmo,
+        equippedWeapon: engine.state.equippedWeapon,
+        spinCooldown: engine.state.spinCooldown,
+        spinMaxCooldown: SPIN_SKILL.cooldown,
+        comboStep: engine.state.comboStep,
+        comboTimer: engine.state.comboTimer,
+        status: engine.state.status,
+        elapsedTime: engine.state.elapsedTime,
+        mapIndex: engine.state.mapIndex,
+        unlockedMaps: engine.state.unlockedMaps,
+        clearedMaps: engine.state.clearedMaps,
+        bestTimes: engine.state.bestTimes,
+        boss: engine.state.boss,
+        lockOn: rig.lockOn,
+        muted: sfx.muted,
+        shielding: false,
+        parryActive: false,
+        bestRanks: engine.state.bestRanks,
+        lastRank: engine.state.lastRank,
+        unlockedRelics: engine.state.unlockedRelics,
+        duelStats: engine.state.duelStats,
+      },
+      rawDt,
+    )
+    reticle.hidden = true
+    renderer.render(scene, camera)
+    return
+  }
 
   const frozenByUi = paused || hud.isMapModalOpen() || engine.state.status !== 'fighting'
   const controls = frozenByUi

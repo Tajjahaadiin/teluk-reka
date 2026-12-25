@@ -69,10 +69,19 @@ function disposeObjectTree(node: THREE.Object3D) {
   const geometries = new Set<THREE.BufferGeometry>()
   const materials = new Set<THREE.Material>()
   node.traverse(obj => {
-    if (!(obj instanceof THREE.Mesh)) return
-    geometries.add(obj.geometry)
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
-    for (const m of mats) materials.add(m)
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
+      if (obj.geometry && !obj.geometry.userData?.shared) {
+        geometries.add(obj.geometry)
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+      for (const m of mats) {
+        if (m && !m.userData?.shared) materials.add(m)
+      }
+    } else if (obj instanceof THREE.Sprite) {
+      if (obj.material && !obj.material.userData?.shared) {
+        materials.add(obj.material)
+      }
+    }
   })
   for (const g of geometries) g.dispose()
   for (const m of materials) m.dispose()
@@ -195,8 +204,6 @@ export function createBossWorld(): BossWorld {
   const stormTarget = new THREE.Color(0x120816)
   const baseFogColor = new THREE.Color(0xcff2f8)
   const baseHemiColor = new THREE.Color(0xfff8ee)
-  const gurtorgCrimson = new THREE.Color(0xff3b5c)
-  const gurtorgGold = new THREE.Color(0xffc845)
 
   function loadBoss(config: BossConfig) {
     if (activeRig) {

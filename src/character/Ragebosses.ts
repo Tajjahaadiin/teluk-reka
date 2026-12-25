@@ -26,6 +26,9 @@ export type BossPoseMode =
   | 'staggered'
   | 'recover'
   | 'rage_transform'
+  | 'phase2'
+  | 'enrage'
+  | 'fase2'
   // Revised Map 8-14 Movement Skills (Primary IDs)
   | 'maelstrom_orbit'
   | 'thunder_iaijutsu'
@@ -457,6 +460,7 @@ const CONE_LOW = new THREE.ConeGeometry(1, 1, 10)
 const CYL_LOW = new THREE.CylinderGeometry(1, 1, 1, 12)
 const OCT_LOW = new THREE.OctahedronGeometry(1, 0)
 const SHARED_GEOS = new Set<THREE.BufferGeometry>([SPHERE_MED, SPHERE_LOW, CONE_LOW, CYL_LOW, OCT_LOW])
+for (const g of SHARED_GEOS) g.userData.shared = true
 
 function bakeVertexAO(geometry: THREE.BufferGeometry, aoStrength = 0.42) {
   geometry.computeBoundingBox()
@@ -4868,7 +4872,8 @@ function attachPhase2Overdrive(inst: RageBossInstance): RageBossInstance {
 
   function pose(mode: BossPoseMode | string, time: number) {
     inst.pose(mode, time)
-    const isTransform = mode === 'rage_transform'
+    const isTransform =
+      mode === 'rage_transform' || mode === 'phase2' || mode === 'enrage' || mode === 'fase2'
     const isPhase2 = isTransform || currentRage >= 0.8
 
     if (isTransform) {

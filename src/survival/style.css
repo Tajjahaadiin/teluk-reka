@@ -83,7 +83,7 @@
 .combat-hud {
   position: fixed;
   inset: 0;
-  z-index: 5;
+  z-index: 12;
   pointer-events: none;
   font-family: ui-rounded, 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
   color: var(--tr-ink);
@@ -1720,5 +1720,351 @@
   }
   .map-list-pane {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   Boot Loading Screen & Main Menu Overlay
+   ========================================================================== */
+body.on-main-menu .adventure .sector,
+body.on-main-menu .combat-hud > :not(.combat-map-modal) {
+  display: none !important;
+}
+
+.boot-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 35%, #12283c 0%, #07131e 72%);
+  color: var(--tr-ink);
+  font-family: ui-rounded, 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  transition: opacity 0.42s ease, visibility 0.42s ease;
+}
+
+.boot-loader.done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-loader-inner {
+  width: min(360px, 88vw);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.boot-emblem {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(77, 232, 208, 0.24), rgba(10, 24, 36, 0.94));
+  border: 1.5px solid rgba(77, 232, 208, 0.72);
+  color: var(--tr-mint);
+  font-size: 30px;
+  box-shadow: 0 0 28px rgba(77, 232, 208, 0.34);
+  animation: boot-pulse 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes boot-pulse {
+  from { transform: scale(0.95); box-shadow: 0 0 18px rgba(77, 232, 208, 0.25); }
+  to { transform: scale(1.04); box-shadow: 0 0 34px rgba(77, 232, 208, 0.55); }
+}
+
+.boot-eyebrow {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  color: var(--tr-mint);
+}
+
+.boot-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 950;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+
+.boot-bar-track {
+  width: 100%;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(77, 232, 208, 0.28);
+  overflow: hidden;
+}
+
+.boot-bar-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--tr-mint-deep), var(--tr-mint), #b8fff6);
+  transform: scaleX(0.12);
+  transform-origin: left center;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.boot-status {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--tr-muted);
+}
+
+/* Asymmetric Cinematic Title Screen (Left Scrim + Bright Right 62% Live 3D Diorama) */
+.title-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 32px clamp(28px, 4.8vw, 72px);
+  font-family: ui-rounded, 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+  color: var(--tr-ink);
+  pointer-events: auto;
+  transition: opacity 0.35s ease, visibility 0.35s ease;
+}
+
+.title-screen[hidden] {
+  display: none !important;
+}
+
+.title-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    95deg,
+    rgba(8, 18, 28, 0.92) 0%,
+    rgba(8, 18, 28, 0.78) 28%,
+    rgba(8, 18, 28, 0.32) 48%,
+    rgba(8, 18, 28, 0.0) 68%
+  );
+}
+
+.title-left {
+  width: min(370px, 40vw);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.title-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.title-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(14, 27, 38, 0.68);
+  border: 1px solid rgba(77, 232, 208, 0.38);
+  color: #7ef5e2;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  width: fit-content;
+}
+
+.title-logo {
+  margin: 12px 0 8px;
+  font-size: clamp(36px, 4.4vw, 56px);
+  line-height: 0.96;
+  font-weight: 950;
+  letter-spacing: 0.02em;
+  display: flex;
+  flex-direction: column;
+}
+
+.title-logo .logo-top {
+  color: #ffffff;
+}
+
+.title-logo .logo-accent {
+  background: linear-gradient(90deg, #6ef7df, #35d6c3);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.title-tagline {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(218, 236, 244, 0.86);
+  max-width: 340px;
+}
+
+.title-progress-pill {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(14, 27, 38, 0.76);
+  border: 1px solid rgba(147, 179, 196, 0.22);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.title-progress-text {
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--tr-ink);
+}
+
+.title-progress-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.title-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--tr-mint), var(--tr-gold));
+  transform-origin: left center;
+  transition: transform 0.35s ease;
+}
+
+.title-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.title-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: inherit;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease, filter 0.15s ease, background 0.15s ease;
+}
+
+.title-btn.primary {
+  width: 100%;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--tr-mint);
+  background: linear-gradient(135deg, #4de8d0, #22c7b1);
+  color: #06202b;
+  font-size: 15px;
+  font-weight: 900;
+  box-shadow: 0 8px 24px rgba(77, 232, 208, 0.28);
+}
+
+.title-btn.primary:hover {
+  filter: brightness(1.07);
+  transform: translateX(3px);
+}
+
+.title-btn.secondary {
+  width: 100%;
+  height: 44px;
+  border-radius: 11px;
+  background: rgba(14, 27, 38, 0.72);
+  border: 1px solid rgba(147, 179, 196, 0.24);
+  color: #e6f4f8;
+  font-size: 13.5px;
+  backdrop-filter: blur(10px);
+}
+
+.title-btn.secondary:hover {
+  border-color: rgba(77, 232, 208, 0.55);
+  background: rgba(18, 38, 52, 0.86);
+  transform: translateX(3px);
+}
+
+.title-btn.audio-pill {
+  width: fit-content;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(14, 27, 38, 0.72);
+  border: 1px solid rgba(147, 179, 196, 0.24);
+  color: var(--tr-muted);
+  font-size: 12.5px;
+  backdrop-filter: blur(10px);
+}
+
+.title-btn.audio-pill:hover {
+  border-color: rgba(77, 232, 208, 0.45);
+  color: var(--tr-ink);
+}
+
+.title-keybinds {
+  position: absolute;
+  left: clamp(28px, 4.8vw, 72px);
+  bottom: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12px;
+  color: rgba(214, 234, 244, 0.8);
+}
+
+.title-keybinds kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(14, 27, 38, 0.82);
+  border: 1px solid rgba(77, 232, 208, 0.3);
+  color: var(--tr-mint);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  margin-right: 4px;
+}
+
+.adventure .pause-card button.secondary {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--tr-border);
+  color: var(--tr-ink);
+  margin-right: 10px;
+}
+
+@media (max-width: 820px) {
+  .title-screen {
+    justify-content: flex-end;
+    padding: 24px 20px 64px;
+  }
+  .title-scrim {
+    background: linear-gradient(
+      0deg,
+      rgba(8, 18, 28, 0.94) 0%,
+      rgba(8, 18, 28, 0.8) 42%,
+      rgba(8, 18, 28, 0.22) 68%,
+      rgba(8, 18, 28, 0.0) 86%
+    );
+  }
+  .title-left {
+    width: 100%;
+    max-width: 420px;
+  }
+  .title-keybinds {
+    left: 20px;
+    bottom: 16px;
+    font-size: 11px;
   }
 }

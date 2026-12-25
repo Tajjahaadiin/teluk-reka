@@ -8,7 +8,56 @@
   <link rel="stylesheet" href="/src/adventure/style.css">
   <link rel="stylesheet" href="/src/survival/style.css">
 </head>
-<body>
+<body class="on-main-menu">
+<!-- Boot Loading Screen (immediate render before WebGL ready) -->
+<div id="boot-loader" class="boot-loader" role="status" aria-live="polite">
+  <div class="boot-loader-inner">
+    <div class="boot-emblem" aria-hidden="true"><span>◇</span></div>
+    <div class="boot-eyebrow">TELUK REKA</div>
+    <h1 class="boot-title">CYBORG CONQUEST</h1>
+    <div class="boot-bar-track"><i id="boot-bar-fill" class="boot-bar-fill"></i></div>
+    <p id="boot-status" class="boot-status">Memuat Arena &amp; Shader 3D...</p>
+  </div>
+</div>
+
+<!-- Asymmetric Cinematic Title Screen (left scrim over bright live 3D Hero-Boss diorama) -->
+<section id="main-menu" class="title-screen" aria-label="Menu Utama Teluk Reka" hidden>
+  <div class="title-scrim" aria-hidden="true"></div>
+
+  <div class="title-left">
+    <div class="title-brand">
+      <span class="title-eyebrow">◇ TELUK REKA · 14 MAP EDITION</span>
+      <h1 class="title-logo">
+        <span class="logo-top">CYBORG</span>
+        <span class="logo-accent">CONQUEST</span>
+      </h1>
+      <p class="title-tagline">Taklukkan 14 penguasa biota cyborg di pesisir hingga jurang overclock.</p>
+    </div>
+
+    <div class="title-progress-pill" id="title-progress-pill">
+      <div class="title-progress-text" id="menu-progress">✓ 0/14 Wilayah Direbut · 0 Relic Aktif</div>
+      <div class="title-progress-track">
+        <i class="title-progress-fill" id="menu-progress-fill" style="transform: scaleX(0)"></i>
+      </div>
+    </div>
+
+    <nav class="title-actions" aria-label="Menu utama">
+      <button id="menu-btn-play" type="button" class="title-btn primary">⚔ Mulai Duel — Map 1</button>
+      <button id="menu-btn-maps" type="button" class="title-btn secondary">🗺 Pilih Wilayah (1–14)</button>
+      <a href="/studio.html" class="title-btn secondary">🎨 3D Boss Studio</a>
+      <button id="menu-btn-audio" type="button" class="title-btn audio-pill">🔊 Audio: Aktif</button>
+    </nav>
+  </div>
+
+  <div class="title-keybinds" aria-label="Ringkasan kontrol">
+    <span><kbd>WASD</kbd> Gerak</span>
+    <span><kbd>LMB</kbd> Kombo</span>
+    <span><kbd>RMB</kbd> Shield/Parry</span>
+    <span><kbd>V</kbd> Putar 360°</span>
+    <span><kbd>T</kbd> Lock-On</span>
+  </div>
+</section>
+
 <main class="adventure">
   <canvas id="world" tabindex="0" aria-label="Arena duel bos cyborg Teluk Reka"></canvas>
 
@@ -44,6 +93,7 @@
         <div><span><kbd>Esc</kbd></span><span>Jeda</span></div>
       </div>
       <button id="reset" type="button" class="danger">Reset Progres Wilayah</button>
+      <button id="btn-main-menu" type="button" class="secondary">Menu Utama</button>
       <button id="resume" type="button">Lanjutkan</button>
     </div>
   </div>
