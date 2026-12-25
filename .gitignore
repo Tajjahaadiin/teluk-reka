@@ -1,0 +1,14 @@
+# Dependencies & build
+node_modules/
+dist/
+
+# Local agent, docs & browser test artifacts
+.playwright-mcp/
+.pi/
+docs/
+research/
+
+# Logs, OS & secrets
+*.log
+.DS_Store
+.env*

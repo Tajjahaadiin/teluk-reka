@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Teluk Reka · Cyborg Conquest</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1f2e'/%3E%3Cpolygon points='16,4 27,16 16,28 5,16' fill='none' stroke='%234de8d0' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23ffd166'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/src/adventure/style.css">
+  <link rel="stylesheet" href="/src/survival/style.css">
+</head>
+<body>
+<main class="adventure">
+  <canvas id="world" tabindex="0" aria-label="Arena duel bos cyborg Teluk Reka"></canvas>
+
+  <header class="sector">
+    <span class="mark" aria-hidden="true">◇</span>
+    <div>
+      <strong>Teluk Reka</strong>
+      <small>Cyborg Conquest</small>
+    </div>
+    <span id="camera-mode" class="camera-mode" aria-live="polite">Kamera: Ikuti</span>
+  </header>
+
+  <div id="reticle" class="reticle" aria-hidden="true">
+    <span></span>
+  </div>
+
+  <div id="pause" class="pause" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+    <div class="pause-card">
+      <span class="mark" aria-hidden="true">◈</span>
+      <h2 id="pause-title">Jeda</h2>
+      <p>Kalahkan 14 bos cyborg penjaga wilayah (Map 1–7 Normal & Map 8–14 Rage Overclock) dan bebaskan Teluk Reka.</p>
+      <div class="keys" aria-label="Peta kontrol pertarungan">
+        <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Gerak</span></div>
+        <div><span><kbd>Shift</kbd> / <kbd>Space</kbd> / <kbd>Ctrl</kbd></span><span>Lari / Lompat / Dodge</span></div>
+        <div><span><kbd>2× WASD</kbd></span><span>Dash Cepat / Escape Backflip</span></div>
+        <div><span><kbd>Klik Kanan (Tahan / Tap)</kbd></span><span>Energy Shield / Perfect Parry</span></div>
+        <div><span><kbd>Klik Kiri</kbd> / <kbd>F</kbd></span><span>Serang Kombo</span></div>
+        <div><span><kbd>V</kbd></span><span>Putar 360°</span></div>
+        <div><span><kbd>1</kbd>–<kbd>3</kbd></span><span>Senjata</span></div>
+        <div><span><kbd>E</kbd></span><span>Heal</span></div>
+        <div><span><kbd>T</kbd></span><span>Lock-On Boss</span></div>
+        <div><span><kbd>N</kbd></span><span>Peta Wilayah</span></div>
+        <div><span><kbd>M</kbd></span><span>Audio</span></div>
+        <div><span><kbd>C</kbd> / <kbd>Q</kbd></span><span>Kamera</span></div>
+        <div><span><kbd>Esc</kbd></span><span>Jeda</span></div>
+      </div>
+      <button id="reset" type="button" class="danger">Reset Progres Wilayah</button>
+      <button id="resume" type="button">Lanjutkan</button>
+    </div>
+  </div>
+</main>
+<script type="module" src="/src/survival/main.ts"></script>
+</body>
+</html>

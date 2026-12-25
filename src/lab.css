@@ -1,0 +1,126 @@
+.reka-lab {
+  --ink: #063f49;
+  --accent: #ffc4a7;
+  box-sizing: border-box;
+  width: min(94vw, 33rem);
+  max-width: none;
+  max-height: 94svh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 1.5rem;
+  padding: 0;
+  color: var(--ink);
+  background: #fffaf0;
+  box-shadow: 0 1rem 4rem #002e3966;
+  font: 1rem/1.4 ui-rounded, 'Trebuchet MS', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.reka-lab[data-station="C"] { --accent: #ffdc78 }
+.reka-lab::backdrop { background: rgb(3 41 50 / 68%) }
+.reka-lab * { box-sizing: border-box }
+.reka-lab .lab-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .7rem;
+  padding: clamp(.85rem, 4vw, 1.5rem);
+}
+.reka-lab h2, .reka-lab p, .reka-lab dd { margin: 0 }
+.reka-lab h2 {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  font-size: clamp(1.35rem, 5vw, 1.7rem);
+  font-weight: 900;
+  letter-spacing: -.045em;
+  line-height: 1.15;
+}
+.reka-lab h2 span {
+  background: var(--accent);
+  font-size: 1.2rem;
+  padding: .4rem .7rem;
+  border-radius: .75rem;
+}
+.reka-lab .lab-display {
+  background: #075c68 radial-gradient(#92ead231 1px, transparent 1.4px) center / 20px 20px;
+  color: white;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.reka-lab svg {
+  display: block;
+  width: 100%;
+  max-height: max(10rem, 32svh);
+  height: auto;
+  font-weight: 800;
+  text-anchor: middle;
+}
+.reka-lab dl {
+  margin: 0;
+  padding: .55rem 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  text-align: center;
+  background: var(--ink);
+}
+.reka-lab dl div + div { border-left: 1px solid #ffffff42 }
+.reka-lab dt { font-size: .83rem; color: #bcf3e8 }
+.reka-lab dd { font-size: 1.18rem; font-weight: 800 }
+.reka-lab button, .reka-lab .lab-slots span {
+  display: grid;
+  place-items: center;
+  min-height: 2.8rem;
+  padding: .4rem;
+  border: 1px solid #8eb4b3;
+  border-radius: .8rem;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.reka-lab button:hover, .reka-lab .lab-slots label:hover span { background: #e2f6f3 }
+.reka-lab button:focus-visible, .reka-lab input:focus-visible + span {
+  outline: 3px solid #a23312;
+  outline-offset: 2px;
+}
+.reka-lab .lab-dial, .reka-lab .lab-slots, .reka-lab .lab-actions {
+  display: grid;
+  gap: .55rem;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  text-align: center;
+}
+.reka-lab .lab-dial button { background: var(--accent); border-color: transparent; font-size: 1.2rem }
+.reka-lab .lab-dial button:hover { border-color: var(--ink) }
+.reka-lab .lab-dial strong { display: block; font-size: 1.45rem; line-height: 1.1 }
+.reka-lab .lab-slots { grid-template-columns: 3.6rem repeat(5, 1fr); text-align: left }
+.reka-lab .lab-slots label { position: relative }
+.reka-lab .lab-slots input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer }
+.reka-lab .lab-slots input:checked + span {
+  background: var(--accent);
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 -3px #073b4336;
+}
+.reka-lab .lab-status { font-size: .94rem; font-weight: 650; text-align: center; min-height: 2.8em; align-content: center }
+.reka-lab .lab-status[data-state="retry"] { color: #9c3912 }
+.reka-lab .lab-status[data-state="success"] { color: #00624d; background: #def5e7; border-radius: .7rem }
+.reka-lab button[data-check] { background: #075c68; border-color: #075c68; color: white }
+.reka-lab button[data-check]:hover { background: var(--ink) }
+@media (max-width: 400px), (max-height: 720px) {
+  .reka-lab { font-size: .91rem }
+  .reka-lab .lab-body { gap: .5rem; padding: .9rem }
+  .reka-lab .lab-actions, .reka-lab .lab-slots { gap: .38rem }
+  .reka-lab .lab-slots { grid-template-columns: 3rem repeat(5, 1fr) }
+  .reka-lab dt { font-size: .75rem }
+  .reka-lab dd { font-size: 1rem }
+  .reka-lab button { padding-inline: .2rem }
+}
+@media (max-height: 590px) {
+  .reka-lab .lab-body { gap: .375rem; padding-block: .65rem }
+}
+@media (forced-colors: active) {
+  .reka-lab .lab-slots input:checked + span { border: 3px solid Highlight }
+  .reka-lab svg { forced-color-adjust: none; background: #075c68 }
+}

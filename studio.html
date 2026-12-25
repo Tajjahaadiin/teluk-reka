@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Studio Aset — Teluk Reka</title>
+    <link rel="stylesheet" href="/src/studio/generic/studio.css" />
+    <script type="module" src="/src/studio/generic/main.ts"></script>
+  </head>
+  <body>
+    <main aria-label="Pratinjau karakter">
+      <canvas id="canvas" aria-label="Model 3D"></canvas>
+      <header>
+        <svg class="mark" viewBox="0 0 48 48" aria-hidden="true" id="brand-mark"></svg>
+        <strong>Teluk Reka</strong><span id="brand-subtitle">Studio Aset</span>
+      </header>
+      <div class="identity">
+        <div class="series" id="series"></div>
+        <h1 id="asset-name"></h1>
+        <div id="stats"></div>
+      </div>
+      <div class="depth" aria-hidden="true"></div>
+      <nav aria-label="Sudut kamera" id="views"></nav>
+      <div class="hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>
+        Seret untuk memutar <b>·</b> Gulir untuk memperbesar
+      </div>
+    </main>
+    <aside aria-label="Pengaturan karakter">
+      <div class="heading">
+        <h2>Inspektur</h2>
+        <button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Atur ulang</button>
+      </div>
+      <section id="asset-section" hidden>
+        <h3>Aset</h3>
+        <select id="asset-select" aria-label="Pilih aset 3D"></select>
+      </section>
+      <section>
+        <h3>Gerakan</h3>
+        <div class="motion" role="group" aria-label="Gerakan" id="motion-group"></div>
+      </section>
+      <section id="slider-section" hidden>
+        <h3>Proporsi</h3>
+        <div id="sliders"></div>
+      </section>
+      <section id="color-section" hidden>
+        <h3>Warna enamel</h3>
+        <div class="colors" id="colors"></div>
+      </section>
+      <section class="display">
+        <h3>Tampilan</h3>
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8a10 5 0 1 0 14 0M5 4v4h5M12 3v18"/></svg>Putar otomatis<input type="checkbox" id="spin" /></label>
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M3 17l9-15 9 15H3z"/></svg>Kerangka 3D<input type="checkbox" id="wire" /></label>
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>Cahaya luar ruang<input type="checkbox" id="outdoor" /></label>
+      </section>
+      <footer>
+        <div id="status" role="status" aria-live="polite"></div>
+        <div class="exports">
+          <button id="png"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Simpan PNG</button>
+          <button id="glb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Ekspor GLB</button>
+        </div>
+      </footer>
+    </aside>
+  </body>
+</html>
