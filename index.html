@@ -3,102 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Teluk Reka · Dermaga Sains</title>
-  <link rel="stylesheet" href="/src/style.css">
+  <title>Teluk Reka · Cyborg Conquest</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1f2e'/%3E%3Cpolygon points='16,4 27,16 16,28 5,16' fill='none' stroke='%234de8d0' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23ffd166'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/src/adventure/style.css">
+  <link rel="stylesheet" href="/src/survival/style.css">
 </head>
 <body>
-<main class="bay">
-  <canvas id="world" tabindex="0" aria-label="Gerakkan robot lentera di jalur dermaga" aria-describedby="help camera-hint" aria-keyshortcuts="C"></canvas>
-  <header>
-    <h1>
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="32" r="31" fill="#113751"/>
-        <circle cx="32" cy="32" r="27" fill="#ffcc59"/>
-        <path d="M6 36Q8 16 26 10L20 36Z" fill="#fff1ad"/>
-        <g stroke="#113751" stroke-width="2.5" stroke-linejoin="round">
-          <path d="M21 48l5-23h12l5 23z" fill="#fffbed"/>
-          <path d="M25 32l14-5 1 7-17 6zM21 17l11-8 11 8Z" fill="#ff7056"/>
-          <path d="M25 18v7h14v-7zM21 25h22" fill="#fffbed"/>
-          <path d="M5 39q7 8 14 4t14 0 14 0 12-3a28 28 0 0 1-54-1" fill="#19bcb4"/>
-        </g>
-        <path d="M16 49q6-4 12 0t12 0 8-1" fill="none" stroke="#fffbed" stroke-width="3" stroke-linecap="round"/>
-      </svg>
-      <span>Teluk Reka<small>Dermaga Sains</small></span>
-    </h1>
-    <nav aria-label="Jelajah dermaga">
-      <label class="camera" title="Tekan C untuk berganti mode kamera">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 9h6l3-4h8l3 4h6v17H3Z" fill="#80dfce"/><circle cx="16" cy="17" r="6" fill="#fffbee"/><circle cx="16" cy="17" r="2" fill="currentColor"/></svg>
-        <select id="camera-mode" aria-label="Mode kamera" aria-describedby="camera-hint">
-          <option value="follow" selected>Ikuti</option>
-          <option value="shoulder">Bahu</option>
-          <option value="fixed">Tetap</option>
-          <option value="orbit">Orbit</option>
-        </select>
-        <kbd aria-hidden="true">C</kbd>
-      </label>
-      <button aria-controls="map" aria-expanded="false" aria-label="Peta cepat">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 7l9-4 10 4 9-4v22l-9 4-10-4-9 4z" fill="#80dfce"/><path d="M11 3v22l10 4V7z" fill="#fef5c6"/><path d="M22 19s-6-6-6-10a6 6 0 1 1 12 0q0 4-6 10" fill="#ff7357"/><circle cx="22" cy="9" r="1.5" fill="currentColor"/></svg>
-        <span>Peta<span class="long"> cepat</span></span>
-      </button>
-      <button aria-controls="ticket" aria-expanded="false" aria-label="Tiket jelajah" aria-describedby="stamp">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><g transform="rotate(-16 16 16)"><path d="M2 6h28v7a3 3 0 0 0 0 6v7H2v-7a3 3 0 0 0 0-6Z" fill="#ff8162"/><path d="M22 7v18" stroke-dasharray="3 3"/><path d="M12 10l2 4 4 .5-3 3 .7 4-3.7-2-3.7 2 .7-4-3-3 4-.5Z" fill="#fff6ce" stroke-width="1.4"/></g></svg>
-        <span>Tiket</span><strong id="stamp" role="status">0/3 stempel</strong>
-      </button>
-    </nav>
+<main class="adventure">
+  <canvas id="world" tabindex="0" aria-label="Arena duel bos cyborg Teluk Reka"></canvas>
+
+  <header class="sector">
+    <span class="mark" aria-hidden="true">◇</span>
+    <div>
+      <strong>Teluk Reka</strong>
+      <small>Cyborg Conquest</small>
+    </div>
+    <span id="camera-mode" class="camera-mode" aria-live="polite">Kamera: Ikuti</span>
   </header>
-  <div id="bar">
-    <span id="help" role="status">Memuat dermaga…</span>
-    <div class="hint" id="camera-hint" role="status" aria-atomic="true">
-      <kbd>C</kbd> Ganti kamera <span id="movement"></span><b id="aim"></b>
-    </div>
-    <div class="hint compact" aria-hidden="true">
-      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Berjalan</span>
-      <svg viewBox="0 0 24 24"><path d="M4 2l16 11-7 1 4 7-3 1-4-7-5 5z" fill="#ffcf62"/></svg> Ketuk jalur
-    </div>
-    <button hidden id="enter" type="button"></button>
+
+  <div id="reticle" class="reticle" aria-hidden="true">
+    <span></span>
   </div>
-  <aside hidden id="map" aria-labelledby="map-title">
-    <button class="close" aria-label="Tutup peta">×</button>
-    <h2 id="map-title">Peta cepat</h2>
-    <p>Pilih stan untuk langsung bereksperimen.</p>
-    <button id="quick-A" type="button">
-      <svg viewBox="0 0 56 56" aria-hidden="true">
-        <circle cx="38" cy="15" r="6" fill="#ffdf77"/>
-        <path d="M6 34C19 35 16 11 30 17q8 3 5 11-6-6-8 1t21 5v5Q27 48 6 39z" fill="#55c8cd"/>
-        <path d="M6 39q7-6 14 0t14 0 14 0M12 45h7m16 0h7M10 22l-3-3m9-3-1-5"/>
-      </svg>
-      <span><small>Stan A</small>Mesin Pasang</span><span class="action">Buka →</span>
-    </button>
-    <button id="quick-B" type="button">
-      <svg viewBox="0 0 56 56" aria-hidden="true">
-        <path d="M21 23h14l4 23H17z" fill="#fffdf1"/><path d="M20 30l16-5 1 8-19 6zM17 17l11-9 11 9z" fill="#ff8058"/>
-        <path d="M21 17v6h14v-6M15 23h26M12 46h32M28 40v6M13 18l-6-3m6 7-6 2m36-6 6-3m-6 7 6 2"/>
-      </svg>
-      <span><small>Stan B</small>Menara Sinyal</span><span class="action">Buka →</span>
-    </button>
-    <button id="quick-C" type="button">
-      <svg viewBox="0 0 56 56" aria-hidden="true">
-        <path d="M14 46V12l8-5v39zM7 17h41v6H7z" fill="#ffbe40"/>
-        <path d="M7 17l15-10 24 10M14 23l8 8-8 8 8 7M9 46h18M40 23v7l-7 6m7-6 7 6"/>
-        <path d="M32 36h16v10H32z" fill="#ff9566"/><path d="M40 37v8"/>
-      </svg>
-      <span><small>Stan C</small>Derek Muatan</span><span class="action">Buka →</span>
-    </button>
-  </aside>
-  <section hidden id="ticket" aria-labelledby="ticket-title">
-    <button class="close" aria-label="Tutup tiket">×</button>
-    <h2 id="ticket-title">Tiket jelajah</h2>
-    <p>Kumpulkan tiga stempel eksperimen.</p>
-    <dl>
-      <div><dt>Mesin Pasang</dt><dd id="result-A"></dd></div>
-      <div><dt>Menara Sinyal</dt><dd id="result-B"></dd></div>
-      <div><dt>Derek Muatan</dt><dd id="result-C"></dd></div>
-    </dl>
-    <small id="memory" hidden>Progres hanya tersimpan selama halaman ini terbuka.</small>
-    <button id="reset" type="button" hidden>Hapus progres</button>
-  </section>
+
+  <div id="pause" class="pause" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+    <div class="pause-card">
+      <span class="mark" aria-hidden="true">◈</span>
+      <h2 id="pause-title">Jeda</h2>
+      <p>Kalahkan 14 bos cyborg penjaga wilayah (Map 1–7 Normal & Map 8–14 Rage Overclock) dan bebaskan Teluk Reka.</p>
+      <div class="keys" aria-label="Peta kontrol pertarungan">
+        <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Gerak</span></div>
+        <div><span><kbd>Shift</kbd> / <kbd>Space</kbd> / <kbd>Ctrl</kbd></span><span>Lari / Lompat / Dodge</span></div>
+        <div><span><kbd>2× WASD</kbd></span><span>Dash Cepat / Escape Backflip</span></div>
+        <div><span><kbd>Klik Kanan (Tahan / Tap)</kbd></span><span>Energy Shield / Perfect Parry</span></div>
+        <div><span><kbd>Klik Kiri</kbd> / <kbd>F</kbd></span><span>Serang Kombo</span></div>
+        <div><span><kbd>V</kbd></span><span>Putar 360°</span></div>
+        <div><span><kbd>1</kbd>–<kbd>3</kbd></span><span>Senjata</span></div>
+        <div><span><kbd>E</kbd></span><span>Heal</span></div>
+        <div><span><kbd>T</kbd></span><span>Lock-On Boss</span></div>
+        <div><span><kbd>N</kbd></span><span>Peta Wilayah</span></div>
+        <div><span><kbd>M</kbd></span><span>Audio</span></div>
+        <div><span><kbd>C</kbd> / <kbd>Q</kbd></span><span>Kamera</span></div>
+        <div><span><kbd>Esc</kbd></span><span>Jeda</span></div>
+      </div>
+      <button id="reset" type="button" class="danger">Reset Progres Wilayah</button>
+      <button id="resume" type="button">Lanjutkan</button>
+    </div>
+  </div>
 </main>
-<script type="module" src="/src/main.ts"></script>
-<script type="module" src="/src/hud.ts"></script>
+<script type="module" src="/src/survival/main.ts"></script>
 </body>
 </html>
