@@ -1,13 +1,182 @@
-body {
-  margin: 0;
-  min-height: 100svh;
-  display: grid;
-  place-items: center;
-  background: #075c68;
-  color: #fff0ce;
-  font: 1.1rem/1.6 system-ui, sans-serif;
+.bay {
+  --ink: #113751;
+  --paper: #fffbee;
+  --edge: clamp(14px, 3vmin, 36px);
+  --lift: 0 4px 0 #12374d38, 0 9px 22px #07355126;
+  position: fixed;
+  inset: 0;
+  color: var(--ink);
+  background: radial-gradient(ellipse at top, #89e9de, #137da0);
+  font: 700 16px/1.3 ui-rounded, 'Trebuchet MS', system-ui, sans-serif;
 }
-main { padding: 1.5rem; }
-h1 { margin: 0; font-size: clamp(2.5rem, 12vw, 7rem); line-height: 1; letter-spacing: -.06em; }
-main > p:first-child, li::marker { color: #f3b744; font-weight: bold; }
-li { padding-block: .5rem; }
+.bay * { box-sizing: border-box }
+.bay [hidden] { display: none !important }
+.bay button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  background: var(--paper);
+  border-radius: 30px;
+  font-weight: 800;
+}
+.bay :focus-visible { outline: 3px solid #fff; box-shadow: 0 0 0 6px var(--ink) }
+.bay #world { width: 100%; height: 100%; cursor: crosshair; touch-action: manipulation; outline-offset: -4px }
+.bay :is(header, h1, nav, nav button, .hint, #map button:not(.close), dl div) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bay header {
+  position: absolute;
+  inset: var(--edge) var(--edge) auto;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.bay h1, .bay nav button, .bay #bar, .bay :is(#map, #ticket) {
+  box-shadow: var(--lift);
+  background: var(--paper);
+  border: 2px solid white;
+}
+.bay h1 {
+  margin: 0;
+  border-radius: 42px 24px 24px 42px;
+  padding: 4px 22px 4px 4px;
+  font-size: 26px;
+  font-weight: 950;
+  line-height: 1;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+}
+.bay h1 svg { width: 54px }
+.bay h1 small, .bay #map small {
+  display: block;
+  margin-top: 5px;
+  color: #08736e;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .19em;
+}
+.bay nav { gap: 14px }
+.bay nav button, .bay .camera { pointer-events: auto }
+.bay .camera, .bay #camera-hint { display: none }
+@media (min-width: 810px) {
+  .bay #world:not([hidden]) ~ header .camera {
+    display: flex;
+    position: relative;
+    align-items: center;
+  }
+  .bay .camera svg, .bay .camera kbd { position: absolute; pointer-events: none }
+  .bay .camera svg { left: 13px; width: 24px }
+  .bay .camera kbd { right: 25px; background: #d7f4ec }
+  .bay #camera-mode {
+    cursor: pointer;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 800;
+    padding: 0 37px 0 43px;
+    height: 46px;
+    border-radius: 24px;
+    border: 2px solid white;
+    background: var(--paper);
+    box-shadow: var(--lift);
+  }
+  .bay #camera-mode:hover { background: #e3faf3 }
+  .bay #camera-mode:focus-visible { outline-color: var(--ink); outline-offset: 2px }
+  .bay #world:not([hidden]) ~ #bar:has(#enter[hidden]) #camera-hint { display: flex; gap: 9px }
+  .bay #camera-hint span { border-left: 1px solid #ffffff54; padding-inline: 15px; margin-inline: 5px }
+  .bay #camera-hint b { color: #ffda80 }
+  .bay #bar .compact { display: none }
+}
+.bay nav button { height: 54px; padding: 0 17px; letter-spacing: -.025em }
+.bay nav button:last-child { padding-right: 10px; background: #ffcf60; border-color: #fff0b2 }
+.bay nav button[aria-expanded=true] { color: white; background: var(--ink); border-color: white }
+.bay nav svg { width: 28px; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round }
+.bay #stamp { font-size: 13px; background: #fff7dc; color: var(--ink); border-radius: 20px; padding: 7px 10px; white-space: nowrap }
+.bay #bar {
+  position: absolute;
+  inset: auto 0 max(var(--edge), env(safe-area-inset-bottom));
+  margin: auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 10px 18px;
+  border-radius: 40px;
+  background: #10374cef;
+  border: 1px solid #ffffff66;
+  color: var(--paper);
+  font-size: 14px;
+  pointer-events: none;
+}
+.bay .hint { gap: 4px }
+.bay kbd { color: var(--ink); background: var(--paper); border-radius: 6px; text-align: center; width: 24px; font: 900 13px/22px system-ui; box-shadow: 0 2px #bccfc8 }
+.bay .hint span { padding: 2px 15px 2px 5px; border-right: 1px solid #ffffff54; margin-right: 9px }
+.bay .hint svg { width: 21px }
+.bay #world:not([hidden]) ~ #bar #help { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.bay #world[hidden] ~ #bar .hint, .bay #bar:has(#enter:not([hidden])) .hint { display: none }
+.bay #bar:has(#enter:not([hidden])) { padding: 4px; pointer-events: auto }
+.bay #enter { background: #ffcc58; color: var(--ink); padding: 13px 20px; font-size: 16px }
+.bay #enter::after { content: ' ↵'; margin-left: 8px }
+.bay :is(#map, #ticket) {
+  position: absolute;
+  top: calc(var(--edge) + 82px);
+  right: var(--edge);
+  width: min(380px, 100% - 2 * var(--edge));
+  max-height: calc(100% - 2 * var(--edge) - 158px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 26px;
+  padding: 21px;
+}
+.bay h2 { font-size: 25px; font-weight: 900; letter-spacing: -.045em; margin: 0 }
+.bay p { font-size: 14px; margin: 10px 0 18px; font-weight: 550; color: #385465 }
+.bay .close { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; background: #143c5110; font-size: 24px }
+.bay #map button:not(.close) { width: 100%; padding: 9px; border-radius: 17px; margin-top: 9px; background: var(--wash); text-align: left; letter-spacing: -.025em }
+.bay #quick-A { --wash: #d7f4ec; --tile: #8cddd4 }
+.bay #quick-B { --wash: #ffe5db; --tile: #ffbd9f }
+.bay #quick-C { --wash: #ffefbf; --tile: #ffda77 }
+.bay #map svg { width: 52px; flex: none; border-radius: 13px; background: var(--tile); fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linejoin: round; stroke-linecap: round }
+.bay #map small { color: #355465; margin: 0 0 3px }
+.bay .action { margin-left: auto; white-space: nowrap; font-size: 13px }
+.bay #ticket { background: linear-gradient(#ffda7f 92px, var(--paper) 92px); border-color: #ffeaba }
+.bay dl { border-top: 2px dashed #bc9255; font-size: 14px; margin: 0; padding-top: 8px }
+.bay dl div { padding: 9px 0 }
+.bay dt { display: flex; gap: 9px; align-items: center }
+.bay dt::before { content: '☆'; font-size: 20px; text-align: center; line-height: 30px; width: 30px; flex: none; color: #946e42; border: 2px dashed; border-radius: 50% }
+.bay div:has(> dd[data-completed=true]) dt::before { content: '★'; color: #07615f; background: #82dfc9; border-style: solid }
+.bay dd { margin-left: auto; text-align: right; font-weight: 500 }
+.bay #memory { display: block; margin-top: 10px }
+.bay #reset { color: #973514; font-size: 14px; padding: 12px 0; text-decoration: underline }
+.bay button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 4px white }
+.bay button:hover { filter: brightness(.96) }
+@media (prefers-reduced-motion: no-preference) {
+  .bay button { transition: transform .17s }
+  .bay button:hover { transform: translateY(-2px) }
+  .bay button:active { transform: translateY(1px) }
+}
+@media (max-width: 670px), (max-height: 500px) {
+  .bay { --edge: 10px }
+  .bay h1 { font-size: 19px; padding: 3px 13px 3px 3px; gap: 5px }
+  .bay h1 small { font-size: 7px; margin-top: 3px }
+  .bay h1 svg { width: 38px }
+  .bay nav, .bay header { gap: 7px }
+  .bay nav button, .bay nav button:last-child { padding: 0 9px; height: 44px; gap: 5px; font-size: 14px }
+  .bay nav svg { width: 22px }
+  .bay .long, .bay nav button:last-child span { display: none }
+  .bay #stamp { font-size: 11px; padding: 4px 6px }
+  .bay :is(#ticket, #map) { top: 68px; max-height: calc(100% - 148px); padding: 15px }
+  .bay #bar { font-size: 12px; padding: 9px 12px }
+  .bay kbd { width: 18px; font-size: 11px; line-height: 18px }
+  .bay .hint span { padding-right: 8px; margin-right: 3px }
+  .bay #map svg { width: 40px }
+  .bay #map button:not(.close) { font-size: 14px; gap: 7px }
+  .bay #ticket { background: #fff2cc }
+}
+@media (max-width: 425px) {
+  .bay nav button:first-of-type span { display: none }
+  .bay #map .action { font-size: 11px }
+  .bay #bar { padding-inline: 8px }
+}
+@media (max-width: 380px) {
+  .bay h1 span { display: none }
+  .bay h1 { padding: 2px; border-radius: 50% }
+}

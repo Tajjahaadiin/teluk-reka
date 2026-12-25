@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Little Aquanaut — Studio Karakter Teluk Reka</title>
+    <link rel="stylesheet" href="/src/studio/style.css" />
+    <script type="module" src="/src/studio/main.ts"></script>
+  </head>
+  <body>
+    <main aria-label="Pratinjau karakter">
+      <canvas id="view" aria-label="Model 3D Little Aquanaut"></canvas>
+      <header>
+        <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="24" fill="currentColor"/>
+          <path fill="#ff623e" d="M9 22h3a12 12 0 0 1 24 0h3v9h-4l-2 4H15l-2-4H9z"/>
+          <rect x="14" y="18" width="20" height="13" rx="6.5" fill="currentColor" stroke="#fff0cc" stroke-width="2"/>
+          <path stroke="#40d8c1" stroke-width="2.6" stroke-linecap="round" d="M21 24v1m6-1v1"/>
+          <path stroke="#fff0cc" stroke-linecap="round" stroke-width="2" d="M16 38h16"/>
+        </svg>
+        <strong>Teluk Reka</strong><span>Studio Karakter</span>
+      </header>
+      <div class="identity">
+        <div class="series"><i></i>Seri Selam &nbsp;/&nbsp; 001</div>
+        <h1>Little<br />Aquanaut<span>.</span></h1>
+        <div id="stats"></div>
+      </div>
+      <div class="depth" aria-hidden="true"></div>
+      <nav aria-label="Sudut kamera">
+        <button data-camera="hero" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>3/4
+        </button>
+        <button data-camera="front" aria-pressed="false">Depan</button>
+        <button data-camera="side" aria-pressed="false">Samping</button>
+        <button data-camera="back" aria-pressed="false">Belakang</button>
+      </nav>
+      <div class="hint">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>
+        Seret untuk memutar <b>·</b> Gulir untuk memperbesar
+      </div>
+    </main>
+    <aside aria-label="Pengaturan karakter">
+      <div class="heading">
+        <h2>Inspektur</h2>
+        <button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Atur ulang</button>
+      </div>
+      <section>
+        <h3>Gerakan</h3>
+        <div class="motion" role="group" aria-label="Gerakan">
+          <button data-motion="still" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M7 15V9q5-2 10 0v6M10 12v10m4-10v10"/></svg>Diam
+          </button>
+          <button data-motion="idle" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m5 14 3-5 7-1 3 5 2-1m-9-3-1 6-3 6m3-6 5 1 1 5"/></svg>Santai
+          </button>
+          <button data-motion="walk" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m5 13 2-4 6-1 3 4 4 1m-7-5-2 6 5 3 1 5m-7-5-5 5"/></svg>Jalan
+          </button>
+          <button data-motion="run" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="17" cy="4" r="2"/><path d="m5 9 4-3 5 3 3 4 5-3m-8-1-5 6 6 2 2 5M8 18l-2 1-5-3"/></svg>Lari
+          </button>
+          <button data-motion="wave" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="5" r="2"/><path d="m3 15 3-6h8l3-5m-7 5v6l-4 7m4-7 4 7M20 2q2 3 0 6"/></svg>Sapa
+          </button>
+        </div>
+      </section>
+      <section>
+        <h3>Proporsi</h3>
+        <label class="slider">Kepala<input id="head" type="range" min="90" max="110" value="100" /></label>
+        <label class="slider">Badan<input id="body" type="range" min="90" max="110" value="100" /></label>
+      </section>
+      <section>
+        <h3>Warna enamel</h3>
+        <div class="colors">
+          <label><input type="color" id="helmet" value="#ff623e" />Helm</label>
+          <label><input type="color" id="suit" value="#009995" />Baju selam</label>
+        </div>
+      </section>
+      <section class="display">
+        <h3>Tampilan</h3>
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8a10 5 0 1 0 14 0M5 4v4h5M12 3v18"/></svg>Putar otomatis<input type="checkbox" id="spin" /></label>
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M3 17l9-15 9 15H3z"/></svg>Kerangka 3D<input type="checkbox" id="wire" /></label>
+        <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>Cahaya luar ruang<input type="checkbox" id="outdoor" /></label>
+      </section>
+      <footer>
+        <div id="status" role="status" aria-live="polite"></div>
+        <div class="exports">
+          <button id="png"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>Simpan PNG</button>
+          <button id="glb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Ekspor GLB</button>
+        </div>
+      </footer>
+    </aside>
+  </body>
+</html>

@@ -1,8 +1,20 @@
-export type StationId = 'pasang' | 'sinyal' | 'muatan';
+export type StationId = 'A' | 'B' | 'C';
 
-export interface StationProgress {
-  completed: boolean;
-  parameters: Record<string, number>;
+export interface CraneValue {
+  mass: number;
+  distance: number;
 }
 
-export type Visit = Partial<Record<StationId, StationProgress>>;
+export interface StationState<T> {
+  value: T;
+  completed: boolean;
+  hasResult: boolean;
+}
+
+export interface ProgressState {
+  A: StationState<number>;
+  B: StationState<number>;
+  C: StationState<CraneValue>;
+}
+
+export type Visit = Partial<Record<StationId, StationState<unknown>>>;

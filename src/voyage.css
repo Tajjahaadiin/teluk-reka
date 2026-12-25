@@ -1,0 +1,19 @@
+#mission,#radio-message,#radio-log{background:#fffbed;color:#123749;border:2px solid white;box-shadow:0 4px 16px #05314630;font:600 14px/1.45 system-ui,sans-serif;border-radius:20px}
+#mission{position:fixed;top:104px;left:24px;text-align:left;padding:10px 17px;cursor:pointer;border-left:6px solid #ff8953}
+#mission strong,#mission span,#radio-log span{display:block}
+#mission span{font-size:12px;color:#286165}
+#mission:hover,#radio-log .record:hover{background:#ffedbb}
+#radio-message:not(:empty){position:fixed;left:50%;transform:translateX(-50%);top:16%;max-width:410px;padding:14px 20px;background:#113e51ef;color:white;pointer-events:none}
+#radio-message:empty{display:none}
+#radio-log{width:min(440px,92vw);padding:24px;max-height:88vh;overflow:auto;margin:auto}
+#radio-log::backdrop{background:#052f4280}
+#radio-log small{color:#117a70;letter-spacing:.12em}
+#radio-log h2{font-size:26px;line-height:1.12;margin:10px 0}
+#radio-log p{margin:12px 0}
+#radio-log button{cursor:pointer;border:0;border-radius:14px;background:#daf3ed;color:inherit;padding:10px 14px;font:inherit}
+#radio-log .dismiss{float:right;font-size:22px;line-height:1}
+#radio-log .record,#radio-log #transmit{display:block;width:100%;margin-top:7px;text-align:left}
+#radio-log span{font-size:13px;font-weight:500}
+#radio-log #transmit{background:#ffcd56;text-align:center;font-weight:800}
+body:has(.bay :is(#map,#ticket):not([hidden])) #mission{display:none}
+@media(max-width:760px){#mission{left:10px;top:76px;padding:6px 9px;font-size:12px}#radio-message:not(:empty){width:80%;top:28%}}
