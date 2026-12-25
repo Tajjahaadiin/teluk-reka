@@ -73,6 +73,36 @@ export function createPlayer() {
   })
   chest.add(batch(body), head)
   model.add(chest)
+
+  // Anti-clipping cosmetic sockets (rig local space; front is +Z, ArmR holds weapons)
+  const socketHead = new THREE.Group()
+  socketHead.name = 'SocketHead'
+  socketHead.position.set(0, 0.86, 0.04)
+  head.add(socketHead)
+
+  const socketBack = new THREE.Group()
+  socketBack.name = 'SocketBack'
+  socketBack.position.set(0, 1.05, -0.52)
+  chest.add(socketBack)
+
+  const socketEmblem = new THREE.Group()
+  socketEmblem.name = 'SocketEmblem'
+  socketEmblem.position.set(0, 1.08, 0.48)
+  chest.add(socketEmblem)
+
+  const socketAura = new THREE.Group()
+  socketAura.name = 'SocketAura'
+  socketAura.position.set(0, 2.35, -0.18)
+  chest.add(socketAura)
+
+  const armL = sides[0]?.arm
+  if (armL) {
+    const socketShoulderL = new THREE.Group()
+    socketShoulderL.name = 'SocketShoulderL'
+    socketShoulderL.position.set(0.26, 0.14, 0.06)
+    armL.add(socketShoulderL)
+  }
+
   const neck = head.position.y
   let lastTime = 0, walk = 0
 

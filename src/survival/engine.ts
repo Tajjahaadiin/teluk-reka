@@ -1,18 +1,30 @@
 import { arenaHeight, arenaWalkable, clampToArena } from './arena.ts'
 import { BOSS_ROSTER, getBossConfig } from './bosses.ts'
 import {
+  computeCosmeticBuffTotals,
+  getCosmeticById,
+  getCosmeticByMap,
+  getWeaponSkinById,
+  getWeaponSkinByMap,
+} from './cosmetics.ts'
+import {
   SPIN_SKILL,
   WEAPONS,
   type BossConfig,
   type BossId,
   type BossState,
   type CombatEvent,
+  type CosmeticBuff,
+  type CosmeticId,
+  type EquippedCosmetics,
+  type EquippedWeaponSkins,
   type Projectile,
   type ProjectileBehavior,
   type ProjectileShape,
   type RankGrade,
   type RelicId,
   type WeaponId,
+  type WeaponSkinId,
 } from './types.ts'
 
 export const CONQUEST_STORAGE_KEY = 'teluk-reka:conquest:v1'
@@ -153,6 +165,11 @@ export interface CombatState {
   unlockedMaps: number
   clearedMaps: number[]
   unlockedRelics: RelicId[]
+  equippedCosmetics: EquippedCosmetics
+  unlockedWeaponSkins: WeaponSkinId[]
+  equippedWeaponSkins: EquippedWeaponSkins
+  mapClears: Record<number, number>
+  lastDroppedWeaponSkin: WeaponSkinId | null
   bestTimes: Record<number, number>
   bestRanks: Record<number, RankGrade>
   lastRank: RankGrade | null
@@ -182,8 +199,10 @@ export interface CombatState {
 export function createCombatEngine(options?: {
   storage?: StorageLike | null
   mapIndex?: number
+  rng?: () => number
 }) {
   const storage = getStorage(options?.storage)
+  const rng = options?.rng ?? Math.random
   const initialMap = clampMapIndex(options?.mapIndex ?? 0)
 
   let nextProjectileId = 1
@@ -200,6 +219,11 @@ export function createCombatEngine(options?: {
     unlockedMaps: 1,
     clearedMaps: [],
     unlockedRelics: [],
+    equippedCosmetics: {},
+    unlockedWeaponSkins: [],
+    equippedWeaponSkins: {},
+    mapClears: {},
+    lastDroppedWeaponSkin: null,
     bestTimes: {},
     bestRanks: {},
     lastRank: null,
@@ -230,6 +254,10 @@ export function createCombatEngine(options?: {
     return state.unlockedRelics.includes(id)
   }
 
+  function getCosmeticBuffs(): Required<CosmeticBuff> {
+    return computeCosmeticBuffTotals(state.equippedCosmetics)
+  }
+
   function syncRelics(): void {
     const relics: RelicId[] = []
     for (const cfg of BOSS_ROSTER) {
@@ -238,12 +266,53 @@ export function createCombatEngine(options?: {
       }
     }
     state.unlockedRelics = relics
-    const bonusHp = (hasRelic('penyorg_shell') ? 30 : 0) + (hasRelic('rage_penyorg_shell') ? 45 : 0)
+    const buffs = getCosmeticBuffs()
+    const bonusHp = (hasRelic('penyorg_shell') ? 30 : 0) + (hasRelic('rage_penyorg_shell') ? 45 : 0) + buffs.maxHpBonus
     state.maxHp = PLAYER_MAX_HP + bonusHp
     state.hp = Math.min(state.hp, state.maxHp)
     const bonusPotions = (hasRelic('gurtorg_crown') ? 1 : 0) + (hasRelic('rage_gurtorg_crown') ? 1 : 0)
     state.maxPotions = PLAYER_MAX_POTIONS + bonusPotions
     state.potions = Math.min(state.potions, state.maxPotions)
+  }
+
+  function isCosmeticUnlocked(mapIndex: number): boolean {
+    return state.clearedMaps.includes(mapIndex) || state.unlockedMaps >= BOSS_ROSTER.length
+  }
+
+  function equipCosmetic(id: CosmeticId): boolean {
+    const item = getCosmeticById(id)
+    if (!item || !isCosmeticUnlocked(item.mapIndex)) return false
+    if (state.equippedCosmetics[item.slot] === id) {
+      delete state.equippedCosmetics[item.slot]
+    } else {
+      state.equippedCosmetics[item.slot] = id
+    }
+    syncRelics()
+    save()
+    return true
+  }
+
+  function unequipAllCosmetics(): void {
+    state.equippedCosmetics = {}
+    syncRelics()
+    save()
+  }
+
+  function equipWeaponSkin(id: WeaponSkinId): boolean {
+    const skin = getWeaponSkinById(id)
+    if (!skin || !state.unlockedWeaponSkins.includes(id)) return false
+    if (state.equippedWeaponSkins[skin.weapon] === id) {
+      delete state.equippedWeaponSkins[skin.weapon]
+    } else {
+      state.equippedWeaponSkins[skin.weapon] = id
+    }
+    save()
+    return true
+  }
+
+  function unequipAllWeaponSkins(): void {
+    state.equippedWeaponSkins = {}
+    save()
   }
 
   function save(): void {
@@ -256,6 +325,10 @@ export function createCombatEngine(options?: {
           clearedMaps: state.clearedMaps,
           bestTimes: state.bestTimes,
           bestRanks: state.bestRanks,
+          equippedCosmetics: state.equippedCosmetics,
+          unlockedWeaponSkins: state.unlockedWeaponSkins,
+          equippedWeaponSkins: state.equippedWeaponSkins,
+          mapClears: state.mapClears,
         }),
       )
     } catch {
@@ -273,6 +346,10 @@ export function createCombatEngine(options?: {
         clearedMaps: unknown
         bestTimes: unknown
         bestRanks: unknown
+        equippedCosmetics: unknown
+        unlockedWeaponSkins: unknown
+        equippedWeaponSkins: unknown
+        mapClears: unknown
       }>
       if (typeof parsed.unlockedMaps === 'number' && Number.isFinite(parsed.unlockedMaps)) {
         state.unlockedMaps = Math.max(1, Math.min(BOSS_ROSTER.length, Math.floor(parsed.unlockedMaps)))
@@ -307,6 +384,44 @@ export function createCombatEngine(options?: {
         }
         state.bestRanks = ranks
       }
+      if (parsed.mapClears && typeof parsed.mapClears === 'object') {
+        const clears: Record<number, number> = {}
+        for (const [k, v] of Object.entries(parsed.mapClears)) {
+          const idx = Number(k)
+          if (Number.isInteger(idx) && idx >= 0 && idx < BOSS_ROSTER.length && typeof v === 'number' && v > 0) {
+            clears[idx] = Math.floor(v)
+          }
+        }
+        state.mapClears = clears
+      }
+      if (Array.isArray(parsed.unlockedWeaponSkins)) {
+        const validSkins = parsed.unlockedWeaponSkins.filter(
+          (id): id is WeaponSkinId => typeof id === 'string' && Boolean(getWeaponSkinById(id as WeaponSkinId)),
+        )
+        state.unlockedWeaponSkins = Array.from(new Set(validSkins))
+      }
+      if (parsed.equippedCosmetics && typeof parsed.equippedCosmetics === 'object') {
+        const eq: EquippedCosmetics = {}
+        for (const [slot, id] of Object.entries(parsed.equippedCosmetics)) {
+          if (typeof id !== 'string') continue
+          const item = getCosmeticById(id as CosmeticId)
+          if (item && item.slot === slot && isCosmeticUnlocked(item.mapIndex)) {
+            eq[item.slot] = item.id
+          }
+        }
+        state.equippedCosmetics = eq
+      }
+      if (parsed.equippedWeaponSkins && typeof parsed.equippedWeaponSkins === 'object') {
+        const eqS: EquippedWeaponSkins = {}
+        for (const [w, id] of Object.entries(parsed.equippedWeaponSkins)) {
+          if (typeof id !== 'string') continue
+          const skin = getWeaponSkinById(id as WeaponSkinId)
+          if (skin && skin.weapon === w && state.unlockedWeaponSkins.includes(skin.id)) {
+            eqS[skin.weapon] = skin.id
+          }
+        }
+        state.equippedWeaponSkins = eqS
+      }
       syncRelics()
       return true
     } catch {
@@ -331,6 +446,7 @@ export function createCombatEngine(options?: {
     state.parryTimer = 0
     state.elapsedTime = 0
     state.lastRank = null
+    state.lastDroppedWeaponSkin = null
     state.duelStats = { damageTaken: 0, perfectParries: 0, perfectDodges: 0, staggerBreaks: 0 }
     state.status = 'fighting'
     state.boss = makeBossState(idx)
@@ -354,6 +470,11 @@ export function createCombatEngine(options?: {
     }
     state.unlockedMaps = 1
     state.clearedMaps = []
+    state.equippedCosmetics = {}
+    state.unlockedWeaponSkins = []
+    state.equippedWeaponSkins = {}
+    state.mapClears = {}
+    state.lastDroppedWeaponSkin = null
     state.bestTimes = {}
     state.bestRanks = {}
     selectMap(0)
@@ -431,6 +552,22 @@ export function createCombatEngine(options?: {
       if (!prevRank || RANK_ORDER[rank] > RANK_ORDER[prevRank]) {
         state.bestRanks[state.mapIndex] = rank
       }
+
+      // Increment map clear count & roll random-drop Map Weapon Skin (40% base + 20% Rank S, 100% pity on 3rd clear!)
+      const clears = (state.mapClears[state.mapIndex] ?? 0) + 1
+      state.mapClears[state.mapIndex] = clears
+      const mapSkin = getWeaponSkinByMap(state.mapIndex)
+      let droppedWeaponSkinId: WeaponSkinId | null = null
+      if (mapSkin && !state.unlockedWeaponSkins.includes(mapSkin.id)) {
+        const chance = clears >= 3 ? 1.0 : rank === 'S' ? 0.6 : 0.4
+        if (rng() < chance) {
+          state.unlockedWeaponSkins.push(mapSkin.id)
+          droppedWeaponSkinId = mapSkin.id
+        }
+      }
+      state.lastDroppedWeaponSkin = droppedWeaponSkinId
+      const unlockedCosmetic = getCosmeticByMap(state.mapIndex)
+
       syncRelics()
       events.push({
         type: 'victory',
@@ -439,6 +576,8 @@ export function createCombatEngine(options?: {
         clearTime,
         rank,
         relicName: boss.config.relic.name,
+        unlockedCosmeticId: unlockedCosmetic?.id,
+        droppedWeaponSkinId,
       })
       save()
       return
@@ -469,7 +608,7 @@ export function createCombatEngine(options?: {
   function addBossStagger(amount: number, events: CombatEvent[]): void {
     const boss = state.boss
     if (state.status !== 'fighting' || boss.state === 'dead' || boss.state === 'staggered') return
-    const mult = hasRelic('keporg_claw') ? 1.3 : 1
+    const mult = (hasRelic('keporg_claw') ? 1.3 : 1) * (1 + getCosmeticBuffs().staggerPct)
     boss.stagger = Math.min(boss.maxStagger, boss.stagger + amount * mult)
     boss.staggerDecayDelay = 3.5
     if (boss.stagger >= boss.maxStagger) {
@@ -588,7 +727,7 @@ export function createCombatEngine(options?: {
   function startShield(): void {
     if (state.status !== 'fighting' || state.stamina < 6) return
     state.shielding = true
-    state.parryTimer = PARRY_WINDOW
+    state.parryTimer = PARRY_WINDOW + getCosmeticBuffs().parryWindowSec
   }
 
   function setShielding(active: boolean): void {
@@ -718,7 +857,8 @@ export function createCombatEngine(options?: {
       state.blasterAmmo -= 1
       const charged = blasterShotCount === 2
       blasterShotCount = (blasterShotCount + 1) % 3
-      const projDamage = charged ? weapon.damage * 1.5 : weapon.damage
+      const blasterMult = 1 + getCosmeticBuffs().blasterDmgPct
+      const projDamage = (charged ? weapon.damage * 1.5 : weapon.damage) * blasterMult
       const projRadius = charged ? BLASTER_CHARGED_RADIUS : BLASTER_PROJ_RADIUS
       const projColor = charged ? BLASTER_CHARGED_COLOR : weapon.slashColor
       const mx = px + nx * 0.8
@@ -797,8 +937,9 @@ export function createCombatEngine(options?: {
       const kbZ = dist > 1e-6 ? dz : nz
       const wasStaggered = boss.state === 'staggered'
       const execMult = wasStaggered ? 2.5 : 1.0
+      const meleeMult = 1 + getCosmeticBuffs().meleeDmgPct
       const hitApplied = damageBoss(
-        weapon.damage * mult * execMult,
+        weapon.damage * mult * execMult * meleeMult,
         weapon.knockback,
         kbX,
         kbZ,
@@ -827,12 +968,13 @@ export function createCombatEngine(options?: {
     }
 
     const events: CombatEvent[] = []
+    const buffs = getCosmeticBuffs()
     state.stamina = Math.max(0, state.stamina - SPIN_SKILL.staminaCost)
-    state.spinCooldown = SPIN_SKILL.cooldown
+    state.spinCooldown = SPIN_SKILL.cooldown * Math.max(0.6, 1 - buffs.spinCdPct)
 
     const badorgMult = hasRelic('badorg_core') ? 1.25 : 1
     const spinRange = SPIN_SKILL.range * badorgMult
-    const spinDamage = SPIN_SKILL.damage * badorgMult
+    const spinDamage = SPIN_SKILL.damage * badorgMult * (1 + buffs.meleeDmgPct)
 
     events.push({
       type: 'slash',
@@ -924,7 +1066,8 @@ export function createCombatEngine(options?: {
     } else if (sprinting && moving && !dodging) {
       state.stamina = Math.max(0, state.stamina - STAMINA_SPRINT_DRAIN * dt)
     } else if (!dodging) {
-      const regenRate = STAMINA_REGEN_PER_SEC * (hasRelic('mantorg_wing') ? 1.3 : 1)
+      const regenRate =
+        STAMINA_REGEN_PER_SEC * (hasRelic('mantorg_wing') ? 1.3 : 1) * (1 + getCosmeticBuffs().staminaRegenPct)
       state.stamina = Math.min(state.maxStamina, state.stamina + regenRate * dt)
     }
 
@@ -1841,6 +1984,11 @@ export function createCombatEngine(options?: {
     hasRelic,
     selectMap,
     equipWeapon,
+    equipCosmetic,
+    unequipAllCosmetics,
+    getCosmeticBuffs,
+    equipWeaponSkin,
+    unequipAllWeaponSkins,
     heal,
     triggerDodge,
     startShield,

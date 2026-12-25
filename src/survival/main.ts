@@ -14,6 +14,7 @@ import { createCombatHud } from './hud.ts'
 import { createSfx } from './sfx.ts'
 import { SPIN_SKILL, WEAPONS, type CombatEvent, type WeaponId } from './types.ts'
 import { createCombatVfx } from './vfx.ts'
+import { createWearableController } from './wearables.ts'
 import { createBossWorld } from './world.ts'
 
 const canvas = document.getElementById('world') as HTMLCanvasElement
@@ -29,6 +30,7 @@ const menuProgressEl = document.getElementById('menu-progress') as HTMLElement |
 const menuProgressFillEl = document.getElementById('menu-progress-fill') as HTMLElement | null
 const menuBtnPlay = document.getElementById('menu-btn-play') as HTMLButtonElement | null
 const menuBtnMaps = document.getElementById('menu-btn-maps') as HTMLButtonElement | null
+const menuBtnWardrobe = document.getElementById('menu-btn-wardrobe') as HTMLButtonElement | null
 const menuBtnAudio = document.getElementById('menu-btn-audio') as HTMLButtonElement | null
 const reticle = document.getElementById('reticle') as HTMLElement
 const cameraModeLabel = document.getElementById('camera-mode')
@@ -117,7 +119,10 @@ scene.add(wrapper, contact)
 
 const motions = createMotions(player)
 const heldWeapon = createHeldWeapon(player.root)
+const wearables = createWearableController(player.root)
 heldWeapon.setWeapon(engine.state.equippedWeapon)
+heldWeapon.setWeaponSkins(engine.state.equippedWeaponSkins)
+wearables.sync(engine.state.equippedCosmetics)
 
 const motor = createArenaMotor(0, 12)
 const state = motor.state
@@ -125,6 +130,9 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 
 let paused = false
 let inMainMenu = Boolean(mainMenuEl)
+let wardrobeYaw = -0.28
+let wardrobeDragging = false
+let wardrobeLastX = 0
 let time = 0
 let last = performance.now()
 let raf = 0
@@ -246,7 +254,7 @@ function resolveAttackDirection(): [number, number] {
 }
 
 function executePrimaryAttack(shiftHeld: boolean): boolean {
-  if (paused || hud.isMapModalOpen() || engine.state.status !== 'fighting') return false
+  if (paused || hud.isMapModalOpen() || hud.isWardrobeOpen() || engine.state.status !== 'fighting') return false
   if (shiftHeld && engine.state.equippedWeapon !== 'pulse_blaster') {
     return triggerSpinSkill()
   }
@@ -300,7 +308,7 @@ function queuePrimaryAttack(shiftHeld: boolean) {
 }
 
 function triggerSpinSkill(): boolean {
-  if (paused || hud.isMapModalOpen() || engine.state.status !== 'fighting') return false
+  if (paused || hud.isMapModalOpen() || hud.isWardrobeOpen() || engine.state.status !== 'fighting') return false
   const res = engine.performSpin(state.x, state.y, state.z)
   if (!res.performed) return false
   motions.play('power360')
@@ -339,6 +347,32 @@ const hud = createCombatHud({
   onUnlockAllMaps: () => {
     engine.state.unlockedMaps = BOSS_ROSTER.length
     engine.save()
+  },
+  onEquipCosmetic: id => {
+    engine.equipCosmetic(id)
+    wearables.sync(engine.state.equippedCosmetics)
+  },
+  onUnequipAllCosmetics: () => {
+    engine.unequipAllCosmetics()
+    wearables.sync(engine.state.equippedCosmetics)
+  },
+  onEquipWeaponSkin: id => {
+    engine.equipWeaponSkin(id)
+    heldWeapon.setWeaponSkins(engine.state.equippedWeaponSkins)
+  },
+  onUnequipAllWeaponSkins: () => {
+    engine.unequipAllWeaponSkins()
+    heldWeapon.setWeaponSkins(engine.state.equippedWeaponSkins)
+  },
+  onWardrobeChange: open => {
+    if (open) {
+      input.exitLock()
+      wardrobeYaw = -0.28
+      if (inMainMenu && mainMenuEl) mainMenuEl.hidden = true
+    } else {
+      wardrobeDragging = false
+      if (inMainMenu && mainMenuEl) mainMenuEl.hidden = false
+    }
   },
   onRetry: () => {
     engine.selectMap(engine.state.mapIndex)
@@ -406,6 +440,29 @@ menuBtnMaps?.addEventListener('click', () => {
   hud.setMapModalOpen(true)
 })
 
+menuBtnWardrobe?.addEventListener('click', () => {
+  hud.setWardrobeOpen(true)
+})
+
+window.addEventListener('pointerdown', e => {
+  if (!hud.isWardrobeOpen()) return
+  const target = e.target as HTMLElement | null
+  if (target?.closest('.wardrobe-panel, .wardrobe-right-controls')) return
+  wardrobeDragging = true
+  wardrobeLastX = e.clientX
+})
+
+window.addEventListener('pointermove', e => {
+  if (!wardrobeDragging || !hud.isWardrobeOpen()) return
+  const dx = e.clientX - wardrobeLastX
+  wardrobeLastX = e.clientX
+  wardrobeYaw += dx * 0.01
+})
+
+window.addEventListener('pointerup', () => {
+  wardrobeDragging = false
+})
+
 menuBtnAudio?.addEventListener('click', () => {
   sfx.toggleMute()
   syncMainMenuUi()
@@ -423,6 +480,7 @@ function setPaused(value: boolean) {
   pauseDialog.hidden = !paused
   if (paused) {
     hud.setMapModalOpen(false)
+    hud.setWardrobeOpen(false)
     input.exitLock()
     resumeButton?.focus({ preventScroll: true })
   } else {
@@ -441,7 +499,7 @@ const input = bindCombatInput(canvas, {
   },
   onAttackPress: shiftHeld => queuePrimaryAttack(shiftHeld),
   onShieldPress: () => {
-    if (!paused && !hud.isMapModalOpen() && engine.state.status === 'fighting') {
+    if (!paused && !hud.isMapModalOpen() && !hud.isWardrobeOpen() && engine.state.status === 'fighting') {
       engine.startShield()
       motions.play('shieldGuard')
     }
@@ -450,6 +508,11 @@ const input = bindCombatInput(canvas, {
     pendingEscapeStyle = dir
   },
   onPause: value => {
+    if (value && hud.isWardrobeOpen()) {
+      hud.setWardrobeOpen(false)
+      input.resume()
+      return
+    }
     if (value && hud.isMapModalOpen()) {
       hud.setMapModalOpen(false)
       input.resume()
@@ -462,9 +525,9 @@ const input = bindCombatInput(canvas, {
     setPaused(value)
   },
   onPointerLockChange: locked => {
-    hud.setPointerLocked(locked, !inMainMenu && engine.state.status === 'fighting' && !paused && !hud.isMapModalOpen())
+    hud.setPointerLocked(locked, !inMainMenu && engine.state.status === 'fighting' && !paused && !hud.isMapModalOpen() && !hud.isWardrobeOpen())
   },
-  isUiOpen: () => inMainMenu || hud.isMapModalOpen() || engine.state.status !== 'fighting',
+  isUiOpen: () => inMainMenu || hud.isMapModalOpen() || hud.isWardrobeOpen() || engine.state.status !== 'fighting',
 })
 
 resumeButton?.addEventListener('click', () => {
@@ -474,6 +537,8 @@ resumeButton?.addEventListener('click', () => {
 
 resetButton?.addEventListener('click', () => {
   engine.resetProgress()
+  wearables.sync(engine.state.equippedCosmetics)
+  heldWeapon.setWeaponSkins(engine.state.equippedWeaponSkins)
   loadCurrentMap(true)
   input.resume()
   setPaused(false)
@@ -492,7 +557,18 @@ window.addEventListener('keydown', e => {
     if (e.code === 'KeyN') {
       e.preventDefault()
       hud.setMapModalOpen(!hud.isMapModalOpen())
+    } else if (e.code === 'KeyL') {
+      e.preventDefault()
+      hud.setWardrobeOpen(!hud.isWardrobeOpen())
     }
+    return
+  }
+
+  if (e.code === 'KeyL') {
+    e.preventDefault()
+    const next = !hud.isWardrobeOpen()
+    if (next) input.exitLock()
+    hud.setWardrobeOpen(next)
     return
   }
 
@@ -504,7 +580,7 @@ window.addEventListener('keydown', e => {
     return
   }
 
-  if (hud.isMapModalOpen()) return
+  if (hud.isMapModalOpen() || hud.isWardrobeOpen()) return
 
   if (e.code === 'KeyC') {
     rig.toggleMode()
@@ -577,10 +653,78 @@ if (bootLoaderEl) {
   mainMenuEl.hidden = false
 }
 
+function buildHudSnapshot(shielding: boolean, parryActive: boolean) {
+  return {
+    hp: engine.state.hp,
+    maxHp: engine.state.maxHp,
+    stamina: engine.state.stamina,
+    maxStamina: engine.state.maxStamina,
+    potions: engine.state.potions,
+    maxPotions: engine.state.maxPotions,
+    blasterAmmo: engine.state.blasterAmmo,
+    maxBlasterAmmo: engine.state.maxBlasterAmmo,
+    equippedWeapon: engine.state.equippedWeapon,
+    spinCooldown: engine.state.spinCooldown,
+    spinMaxCooldown: SPIN_SKILL.cooldown,
+    comboStep: engine.state.comboStep,
+    comboTimer: engine.state.comboTimer,
+    status: engine.state.status,
+    elapsedTime: engine.state.elapsedTime,
+    mapIndex: engine.state.mapIndex,
+    unlockedMaps: engine.state.unlockedMaps,
+    clearedMaps: engine.state.clearedMaps,
+    bestTimes: engine.state.bestTimes,
+    boss: engine.state.boss,
+    lockOn: rig.lockOn,
+    muted: sfx.muted,
+    shielding,
+    parryActive,
+    bestRanks: engine.state.bestRanks,
+    lastRank: engine.state.lastRank,
+    unlockedRelics: engine.state.unlockedRelics,
+    equippedCosmetics: engine.state.equippedCosmetics,
+    cosmeticBuffs: engine.getCosmeticBuffs(),
+    unlockedWeaponSkins: engine.state.unlockedWeaponSkins,
+    equippedWeaponSkins: engine.state.equippedWeaponSkins,
+    lastDroppedWeaponSkin: engine.state.lastDroppedWeaponSkin,
+    duelStats: engine.state.duelStats,
+  }
+}
+
 function frame(now: number) {
   raf = requestAnimationFrame(frame)
   const rawDt = paused ? 0 : Math.min((now - last) / 1000, 0.05)
   last = now
+
+  if (hud.isWardrobeOpen()) {
+    time += rawDt
+
+    const playerX = 2.4
+    const playerZ = 6.2
+    const playerY = arenaHeight(playerX, playerZ)
+    wrapper.position.set(playerX, playerY, playerZ)
+    wrapper.rotation.set(0, wardrobeYaw, 0)
+    contact.position.set(playerX, playerY + 0.012, playerZ)
+    contact.scale.setScalar(1)
+    contact.visible = true
+    motions.update(rawDt, 0, 0, 0, true, reduced.matches)
+    wearables.update(time)
+    heldWeapon.setGlow(1.45)
+    heldWeapon.update(rawDt)
+
+    // Zoomed-in close-up framing player cleanly on right 54% of screen
+    camera.fov = 42
+    camera.updateProjectionMatrix()
+    camera.position.set(1.35, 1.52, 10.95)
+    camera.lookAt(1.05, 0.92, 6.2)
+    arena.update(time)
+    sky.position.copy(camera.position)
+    world.sync(engine.state.boss, [], time, sun, hemi, fog)
+    hud.update(buildHudSnapshot(false, false), rawDt)
+    reticle.hidden = true
+    renderer.render(scene, camera)
+    return
+  }
 
   if (inMainMenu) {
     time += rawDt
@@ -595,6 +739,7 @@ function frame(now: number) {
     contact.scale.setScalar(1)
     contact.visible = true
     motions.update(rawDt, 0, 0, 0, true, reduced.matches)
+    wearables.update(time)
     heldWeapon.setGlow(1.35)
     heldWeapon.update(rawDt)
 
@@ -605,50 +750,20 @@ function frame(now: number) {
     boss.yaw = 0.24
 
     const sway = Math.sin(time * 0.45) * 0.65
+    camera.fov = 50
+    camera.updateProjectionMatrix()
     camera.position.set(4.8 + sway, 4.1 + Math.sin(time * 0.7) * 0.18, 12.6)
     camera.lookAt(-1.6, 1.55, 1.2)
     arena.update(time)
     sky.position.copy(camera.position)
     world.sync(boss, [], time, sun, hemi, fog)
-    hud.update(
-      {
-        hp: engine.state.hp,
-        maxHp: engine.state.maxHp,
-        stamina: engine.state.stamina,
-        maxStamina: engine.state.maxStamina,
-        potions: engine.state.potions,
-        maxPotions: engine.state.maxPotions,
-        blasterAmmo: engine.state.blasterAmmo,
-        maxBlasterAmmo: engine.state.maxBlasterAmmo,
-        equippedWeapon: engine.state.equippedWeapon,
-        spinCooldown: engine.state.spinCooldown,
-        spinMaxCooldown: SPIN_SKILL.cooldown,
-        comboStep: engine.state.comboStep,
-        comboTimer: engine.state.comboTimer,
-        status: engine.state.status,
-        elapsedTime: engine.state.elapsedTime,
-        mapIndex: engine.state.mapIndex,
-        unlockedMaps: engine.state.unlockedMaps,
-        clearedMaps: engine.state.clearedMaps,
-        bestTimes: engine.state.bestTimes,
-        boss: engine.state.boss,
-        lockOn: rig.lockOn,
-        muted: sfx.muted,
-        shielding: false,
-        parryActive: false,
-        bestRanks: engine.state.bestRanks,
-        lastRank: engine.state.lastRank,
-        unlockedRelics: engine.state.unlockedRelics,
-        duelStats: engine.state.duelStats,
-      },
-      rawDt,
-    )
+    hud.update(buildHudSnapshot(false, false), rawDt)
     reticle.hidden = true
     renderer.render(scene, camera)
     return
   }
 
-  const frozenByUi = paused || hud.isMapModalOpen() || engine.state.status !== 'fighting'
+  const frozenByUi = paused || hud.isMapModalOpen() || hud.isWardrobeOpen() || engine.state.status !== 'fighting'
   const controls = frozenByUi
     ? { right: 0, forward: 0, sprint: false, jump: false, dodge: false, aim: false }
     : input.read()
@@ -706,7 +821,7 @@ function frame(now: number) {
       }
     }
 
-    motor.step(simDt, controls, rig.yaw, lock2D)
+    motor.step(simDt, controls, rig.yaw, lock2D, 1 + engine.getCosmeticBuffs().moveSpeedPct)
 
     // Apply Badorg's Tidal Vortex inward pull when player is not dodging
     if (!state.dodging) {
@@ -775,6 +890,7 @@ function frame(now: number) {
     wrapper.rotation.set(0, Math.PI - state.heading, 0)
     wrapper.position.set(state.x, state.y, state.z)
     motions.update(simDt, realSpeed, localRight, localForward, state.grounded, reduced.matches)
+    wearables.update(time)
     heldWeapon.setGlow(engine.state.comboStep === 2 ? 1.8 : 1.0)
     heldWeapon.update(rawDt)
 
@@ -788,39 +904,7 @@ function frame(now: number) {
     hud.updateLockReticle(tmpPos, camera, rig.lockOn && bossAlive && !frozenByUi)
     hud.setPointerLocked(input.isLocked(), !frozenByUi)
 
-    hud.update(
-      {
-        hp: engine.state.hp,
-        maxHp: engine.state.maxHp,
-        stamina: engine.state.stamina,
-        maxStamina: engine.state.maxStamina,
-        potions: engine.state.potions,
-        maxPotions: engine.state.maxPotions,
-        blasterAmmo: engine.state.blasterAmmo,
-        maxBlasterAmmo: engine.state.maxBlasterAmmo,
-        equippedWeapon: engine.state.equippedWeapon,
-        spinCooldown: engine.state.spinCooldown,
-        spinMaxCooldown: SPIN_SKILL.cooldown,
-        comboStep: engine.state.comboStep,
-        comboTimer: engine.state.comboTimer,
-        status: engine.state.status,
-        elapsedTime: engine.state.elapsedTime,
-        mapIndex: engine.state.mapIndex,
-        unlockedMaps: engine.state.unlockedMaps,
-        clearedMaps: engine.state.clearedMaps,
-        bestTimes: engine.state.bestTimes,
-        boss: engine.state.boss,
-        lockOn: rig.lockOn,
-        muted: sfx.muted,
-        shielding: engine.state.shielding,
-        parryActive: engine.state.parryTimer > 0,
-        bestRanks: engine.state.bestRanks,
-        lastRank: engine.state.lastRank,
-        unlockedRelics: engine.state.unlockedRelics,
-        duelStats: engine.state.duelStats,
-      },
-      rawDt,
-    )
+    hud.update(buildHudSnapshot(engine.state.shielding, engine.state.parryTimer > 0), rawDt)
   }
 
   const groundY = arenaHeight(state.x, state.z)

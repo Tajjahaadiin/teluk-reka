@@ -82,6 +82,79 @@ export type RelicId =
   | 'rage_mantorg_wing'
   | 'rage_gurtorg_crown'
 
+export type CosmeticSlot = 'head' | 'back' | 'emblem' | 'aura'
+
+export type CosmeticId =
+  | 'badorg_crest'
+  | 'koiorg_ribbons'
+  | 'keporg_pauldron'
+  | 'storg_prism_stars'
+  | 'penyorg_shell'
+  | 'mantorg_night_wings'
+  | 'gurtorg_royal_crown'
+  | 'rage_badorg_turbine'
+  | 'rage_koiorg_kabuto'
+  | 'rage_keporg_magma_guard'
+  | 'rage_storg_halo'
+  | 'rage_penyorg_reactor'
+  | 'rage_mantorg_eclipse_wings'
+  | 'rage_gurtorg_overlord_set'
+
+export interface CosmeticBuff {
+  readonly moveSpeedPct?: number
+  readonly meleeDmgPct?: number
+  readonly blasterDmgPct?: number
+  readonly staggerPct?: number
+  readonly maxHpBonus?: number
+  readonly staminaRegenPct?: number
+  readonly parryWindowSec?: number
+  readonly spinCdPct?: number
+}
+
+export interface CosmeticItem {
+  readonly id: CosmeticId
+  readonly mapIndex: number
+  readonly slot: CosmeticSlot
+  readonly name: string
+  readonly tier: 'normal' | 'rage'
+  readonly colorHex: string
+  readonly buffLabel: string
+  readonly buff: CosmeticBuff
+}
+
+export type EquippedCosmetics = Partial<Record<CosmeticSlot, CosmeticId>>
+
+export type WeaponSkinId =
+  | 'skin_badorg_fists'
+  | 'skin_koiorg_spear'
+  | 'skin_keporg_fists'
+  | 'skin_storg_blaster'
+  | 'skin_penyorg_spear'
+  | 'skin_mantorg_blaster'
+  | 'skin_gurtorg_spear'
+  | 'skin_rage_badorg_fists'
+  | 'skin_rage_koiorg_spear'
+  | 'skin_rage_keporg_fists'
+  | 'skin_rage_storg_blaster'
+  | 'skin_rage_penyorg_blaster'
+  | 'skin_rage_mantorg_spear'
+  | 'skin_rage_gurtorg_spear'
+
+export interface WeaponSkinItem {
+  readonly id: WeaponSkinId
+  readonly mapIndex: number
+  readonly weapon: WeaponId
+  readonly name: string
+  readonly tier: 'normal' | 'rage'
+  readonly primaryColor: number
+  readonly accentColor: number
+  readonly trimColor: number
+  readonly colorHex: string
+  readonly desc: string
+}
+
+export type EquippedWeaponSkins = Partial<Record<WeaponId, WeaponSkinId>>
+
 export interface RelicDef {
   readonly id: RelicId
   readonly name: string
@@ -234,7 +307,16 @@ export type CombatEvent =
   | { type: 'heal'; x: number; y: number; z: number; amount: number }
   | { type: 'enrage'; x: number; y: number; z: number; bossName: string; color: number }
   | { type: 'playerHit'; x: number; y: number; z: number; damage: number }
-  | { type: 'victory'; mapIndex: number; bossName: string; clearTime: number; rank: RankGrade; relicName: string }
+  | {
+      type: 'victory'
+      mapIndex: number
+      bossName: string
+      clearTime: number
+      rank: RankGrade
+      relicName: string
+      unlockedCosmeticId?: CosmeticId
+      droppedWeaponSkinId?: WeaponSkinId | null
+    }
   | { type: 'defeat'; mapIndex: number; bossName: string }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {

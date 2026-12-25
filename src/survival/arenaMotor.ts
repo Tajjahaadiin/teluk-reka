@@ -217,6 +217,7 @@ export function createArenaMotor(startX = 0, startZ = 12) {
     input: Controls,
     yaw: number,
     lockTarget: ArenaLockTarget | null = null,
+    speedMult = 1,
   ): void {
     if (!Number.isFinite(dt) || dt <= 0) return
     yaw = finite(yaw)
@@ -363,7 +364,8 @@ export function createArenaMotor(startX = 0, startZ = 12) {
         vx = dodgeDirX * speed
         vz = dodgeDirZ * speed
       } else {
-        const speed = aiming ? AIM_SPEED : inputSprint ? SPRINT_SPEED : WALK_SPEED
+        const mult = Number.isFinite(speedMult) && speedMult > 0 ? speedMult : 1
+        const speed = (aiming ? AIM_SPEED : inputSprint ? SPRINT_SPEED : WALK_SPEED) * mult
         let targetVx = 0
         let targetVz = 0
         if (hasInput) {

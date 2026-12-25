@@ -570,3 +570,77 @@ test('Blaster Energy depletes with no passive regen, recharges on melee, and Bos
   assert.ok(meleeRes.events.some(e => e.type === 'rangedShieldBreak'))
   assert.equal(engine.state.blasterAmmo, 2)
 })
+
+test('Wearables unlock on clear, apply micro-buffs, toggle per slot, and persist in storage', () => {
+  const store = memoryStorage()
+  const engine = createCombatEngine({ storage: store, rng: () => 0.99 })
+
+  // Locked before map clear
+  assert.equal(engine.equipCosmetic('badorg_crest'), false)
+
+  // Clear Map 1 (index 0) and Map 5 (index 4)
+  engine.state.boss.hp = 1
+  const win = engine.performAttack(0, 0, -7, 0, -1)
+  const victoryEv = win.events.find(e => e.type === 'victory')
+  assert.equal(victoryEv?.unlockedCosmeticId, 'badorg_crest')
+
+  // Equip Badorg Crest (+4% speed)
+  assert.equal(engine.equipCosmetic('badorg_crest'), true)
+  assert.equal(engine.state.equippedCosmetics.head, 'badorg_crest')
+  assert.equal(engine.getCosmeticBuffs().moveSpeedPct, 0.04)
+
+  // Unlock Map 5 & equip Penyorg Shell (+12 Max HP + 30 Relic HP = 162)
+  engine.state.clearedMaps.push(4)
+  assert.equal(engine.equipCosmetic('penyorg_shell'), true)
+  assert.equal(engine.state.maxHp, 162)
+
+  // Reload from storage and verify equipped cosmetics persist
+  const reloaded = createCombatEngine({ storage: store })
+  assert.equal(reloaded.state.equippedCosmetics.head, 'badorg_crest')
+  assert.equal(reloaded.state.equippedCosmetics.back, 'penyorg_shell')
+  assert.equal(reloaded.getCosmeticBuffs().maxHpBonus, 12)
+
+  // Toggle off and unequip all
+  assert.equal(reloaded.equipCosmetic('badorg_crest'), true)
+  assert.equal(reloaded.state.equippedCosmetics.head, undefined)
+  reloaded.unequipAllCosmetics()
+  assert.deepEqual(reloaded.state.equippedCosmetics, {})
+})
+
+test('Map Weapon Skins drop randomly (40% / 60% Rank S / 100% 3-win pity), have 0 buffs, and persist', () => {
+  const store = memoryStorage()
+  // rng = 0.99 misses 40% & 60% rolls on clear 1 & 2, guaranteed pity drop on clear 3!
+  const engine = createCombatEngine({ storage: store, rng: () => 0.99 })
+
+  // Clear 1 -> no drop
+  engine.state.boss.hp = 1
+  engine.performAttack(0, 0, -7, 0, -1)
+  assert.equal(engine.state.unlockedWeaponSkins.length, 0)
+  assert.equal(engine.state.lastDroppedWeaponSkin, null)
+
+  // Clear 2 -> no drop
+  engine.selectMap(0)
+  engine.state.boss.hp = 1
+  engine.performAttack(0, 0, -7, 0, -1)
+  assert.equal(engine.state.unlockedWeaponSkins.length, 0)
+
+  // Clear 3 -> 100% pity drop for Map 1 ('skin_badorg_fists')
+  engine.selectMap(0)
+  engine.state.boss.hp = 1
+  const win3 = engine.performAttack(0, 0, -7, 0, -1)
+  const victoryEv = win3.events.find(e => e.type === 'victory')
+  assert.equal(victoryEv?.droppedWeaponSkinId, 'skin_badorg_fists')
+  assert.equal(engine.state.lastDroppedWeaponSkin, 'skin_badorg_fists')
+  assert.ok(engine.state.unlockedWeaponSkins.includes('skin_badorg_fists'))
+
+  // Equip skin -> 0 stat buffs
+  const beforeBuffs = engine.getCosmeticBuffs()
+  assert.equal(engine.equipWeaponSkin('skin_badorg_fists'), true)
+  assert.equal(engine.state.equippedWeaponSkins.fists, 'skin_badorg_fists')
+  assert.deepEqual(engine.getCosmeticBuffs(), beforeBuffs)
+
+  // Reload from storage and verify weapon skin unlock & equip persist
+  const reloaded = createCombatEngine({ storage: store })
+  assert.ok(reloaded.state.unlockedWeaponSkins.includes('skin_badorg_fists'))
+  assert.equal(reloaded.state.equippedWeaponSkins.fists, 'skin_badorg_fists')
+})

@@ -1,8 +1,10 @@
 import * as THREE from 'three'
-import type { WeaponId } from './types.ts'
+import { getWeaponSkinById } from './cosmetics.ts'
+import type { EquippedWeaponSkins, WeaponId } from './types.ts'
 
 export interface HeldWeaponController {
   setWeapon(id: WeaponId): void
+  setWeaponSkins(equipped: EquippedWeaponSkins): void
   setGlow(intensity: number): void
   triggerSwing(weapon: WeaponId, comboStep: 0 | 1 | 2, spin?: boolean): void
   update(dt: number): void
@@ -45,22 +47,14 @@ export function createHeldWeapon(playerRoot: THREE.Group): HeldWeaponController 
     return mat
   }
 
-  // Shared materials
-  const darkMetal = new THREE.MeshStandardMaterial({
-    color: 0x263445,
-    metalness: 0.78,
-    roughness: 0.26,
-  })
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xd9a13b,
-    metalness: 0.72,
-    roughness: 0.28,
-  })
-  const tealBody = new THREE.MeshStandardMaterial({
-    color: 0x1e8b9c,
-    metalness: 0.45,
-    roughness: 0.32,
-  })
+  // Per-weapon materials so equipping a skin on one weapon never tints the others
+  const fistsBodyMat = new THREE.MeshStandardMaterial({ color: 0xd9a13b, metalness: 0.72, roughness: 0.28 })
+  const spearShaftMat = new THREE.MeshStandardMaterial({ color: 0x263445, metalness: 0.78, roughness: 0.26 })
+  const spearTrimMat = new THREE.MeshStandardMaterial({ color: 0xd9a13b, metalness: 0.72, roughness: 0.28 })
+  const spearFinMat = new THREE.MeshStandardMaterial({ color: 0x1e8b9c, metalness: 0.45, roughness: 0.32 })
+  const blasterGripMat = new THREE.MeshStandardMaterial({ color: 0x263445, metalness: 0.78, roughness: 0.26 })
+  const blasterBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e8b9c, metalness: 0.45, roughness: 0.32 })
+  const blasterTrimMat = new THREE.MeshStandardMaterial({ color: 0xd9a13b, metalness: 0.72, roughness: 0.28 })
 
   // 1. Fists: glowing golden energy knuckle gauntlet around hand
   const fistsGroup = new THREE.Group()
@@ -75,7 +69,7 @@ export function createHeldWeapon(playerRoot: THREE.Group): HeldWeaponController 
     }),
     1.5,
   )
-  const knuckleBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.26), brassMat)
+  const knuckleBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.26), fistsBodyMat)
   knuckleBar.position.set(0, 0.02, 0.14)
   fistsGroup.add(knuckleBar)
 
@@ -105,18 +99,18 @@ export function createHeldWeapon(playerRoot: THREE.Group): HeldWeaponController 
     1.8,
   )
 
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 2.35, 12), darkMetal)
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 2.35, 12), spearShaftMat)
   shaft.rotation.x = Math.PI / 2
   shaft.position.set(0, 0, 0.55)
   spearGroup.add(shaft)
 
-  const pommel = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 8), brassMat)
+  const pommel = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 8), spearTrimMat)
   pommel.rotation.x = -Math.PI / 2
   pommel.position.set(0, 0, -0.68)
   spearGroup.add(pommel)
 
   for (const zOff of [-0.08, 0.32, 1.32]) {
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.1, 12), brassMat)
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.1, 12), spearTrimMat)
     collar.rotation.x = Math.PI / 2
     collar.position.set(0, 0, zOff)
     spearGroup.add(collar)
@@ -134,7 +128,7 @@ export function createHeldWeapon(playerRoot: THREE.Group): HeldWeaponController 
   spearGroup.add(bladeCore)
 
   for (const side of [-1, 1]) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.18, 0.36), tealBody)
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.18, 0.36), spearFinMat)
     fin.position.set(side * 0.09, 0, 1.56)
     fin.rotation.y = side * 0.22
     spearGroup.add(fin)
@@ -155,20 +149,20 @@ export function createHeldWeapon(playerRoot: THREE.Group): HeldWeaponController 
     1.9,
   )
 
-  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.28, 0.15), darkMetal)
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.28, 0.15), blasterGripMat)
   grip.position.set(0, -0.08, 0.02)
   grip.rotation.x = -0.22
   blasterGroup.add(grip)
 
-  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.19, 0.56), tealBody)
+  const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.19, 0.56), blasterBodyMat)
   receiver.position.set(0, 0.1, 0.24)
   blasterGroup.add(receiver)
 
-  const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.48), brassMat)
+  const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.48), blasterTrimMat)
   topRail.position.set(0, 0.21, 0.26)
   blasterGroup.add(topRail)
 
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.3, 12), darkMetal)
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.3, 12), blasterGripMat)
   barrel.rotation.x = Math.PI / 2
   barrel.position.set(0, 0.11, 0.62)
   blasterGroup.add(barrel)
@@ -210,6 +204,30 @@ export function createHeldWeapon(playerRoot: THREE.Group): HeldWeaponController 
     for (const [key, group] of Object.entries(weapons) as [WeaponId, THREE.Group][]) {
       group.visible = key === id
     }
+  }
+
+  function setWeaponSkins(equipped: EquippedWeaponSkins) {
+    // Fists
+    const fistsSkin = equipped.fists ? getWeaponSkinById(equipped.fists) : undefined
+    fistsBodyMat.color.setHex(fistsSkin ? fistsSkin.primaryColor : 0xd9a13b)
+    goldGlow.color.setHex(fistsSkin ? fistsSkin.trimColor : 0xffe082)
+    goldGlow.emissive.setHex(fistsSkin ? fistsSkin.accentColor : 0xffb703)
+
+    // Pulse Spear
+    const spearSkin = equipped.pulse_spear ? getWeaponSkinById(equipped.pulse_spear) : undefined
+    spearShaftMat.color.setHex(spearSkin ? spearSkin.primaryColor : 0x263445)
+    spearTrimMat.color.setHex(spearSkin ? spearSkin.trimColor : 0xd9a13b)
+    spearFinMat.color.setHex(spearSkin ? spearSkin.trimColor : 0x1e8b9c)
+    cyanPlasma.color.setHex(spearSkin ? spearSkin.accentColor : 0xa8fff6)
+    cyanPlasma.emissive.setHex(spearSkin ? spearSkin.accentColor : 0x2ef2d8)
+
+    // Pulse Blaster
+    const blasterSkin = equipped.pulse_blaster ? getWeaponSkinById(equipped.pulse_blaster) : undefined
+    blasterBodyMat.color.setHex(blasterSkin ? blasterSkin.primaryColor : 0x1e8b9c)
+    blasterTrimMat.color.setHex(blasterSkin ? blasterSkin.trimColor : 0xd9a13b)
+    blasterGripMat.color.setHex(blasterSkin ? 0x1c222e : 0x263445)
+    blasterCyan.color.setHex(blasterSkin ? blasterSkin.accentColor : 0xb0f4ff)
+    blasterCyan.emissive.setHex(blasterSkin ? blasterSkin.accentColor : 0x38d9ff)
   }
 
   function setGlow(intensity: number) {
@@ -315,5 +333,5 @@ export function createHeldWeapon(playerRoot: THREE.Group): HeldWeaponController 
 
   setWeapon('fists')
 
-  return { setWeapon, setGlow, triggerSwing, update }
+  return { setWeapon, setWeaponSkins, setGlow, triggerSwing, update }
 }

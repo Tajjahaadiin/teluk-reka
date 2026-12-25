@@ -1,6 +1,25 @@
 import type * as THREE from 'three'
 import { BOSS_ROSTER } from './bosses.ts'
-import { SPIN_SKILL, type BossState, type RankGrade, type RelicId, type WeaponId } from './types.ts'
+import {
+  COSMETIC_CATALOG,
+  WEAPON_SKIN_CATALOG,
+  formatCosmeticBuffSummary,
+  getCosmeticByMap,
+  getWeaponSkinById,
+} from './cosmetics.ts'
+import {
+  SPIN_SKILL,
+  type BossState,
+  type CosmeticBuff,
+  type CosmeticId,
+  type CosmeticSlot,
+  type EquippedCosmetics,
+  type EquippedWeaponSkins,
+  type RankGrade,
+  type RelicId,
+  type WeaponId,
+  type WeaponSkinId,
+} from './types.ts'
 
 export interface CombatHudActions {
   onEquipWeapon: (weapon: WeaponId) => void
@@ -10,6 +29,11 @@ export interface CombatHudActions {
   onToggleMute: () => void
   onSelectMap: (mapIndex: number) => void
   onUnlockAllMaps?: () => void
+  onEquipCosmetic?: (id: CosmeticId) => void
+  onUnequipAllCosmetics?: () => void
+  onEquipWeaponSkin?: (id: WeaponSkinId) => void
+  onUnequipAllWeaponSkins?: () => void
+  onWardrobeChange?: (open: boolean) => void
   onRetry: () => void
   onNextMap: () => void
 }
@@ -37,6 +61,11 @@ export interface CombatHudSnapshot {
   bestRanks?: Readonly<Record<number, RankGrade>>
   lastRank?: RankGrade | null
   unlockedRelics?: readonly RelicId[]
+  equippedCosmetics?: EquippedCosmetics
+  cosmeticBuffs?: Required<CosmeticBuff>
+  unlockedWeaponSkins?: readonly WeaponSkinId[]
+  equippedWeaponSkins?: EquippedWeaponSkins
+  lastDroppedWeaponSkin?: WeaponSkinId | null
   duelStats?: {
     readonly damageTaken: number
     readonly perfectParries: number
@@ -312,6 +341,35 @@ export function createCombatHud(actions: CombatHudActions) {
         </div>
       </div>
     </div>
+
+    <div class="combat-wardrobe-modal" id="combat-wardrobe-modal" role="dialog" aria-modal="false" aria-labelledby="wardrobe-title" hidden>
+      <aside class="wardrobe-panel">
+        <div class="wardrobe-head">
+          <div>
+            <span class="wardrobe-eyebrow">TELUK REKA · CYBORG CONQUEST</span>
+            <h2 id="wardrobe-title">Loker &amp; Koleksi</h2>
+          </div>
+          <button type="button" class="map-modal-close" id="wardrobe-close" aria-label="Tutup loker">✕</button>
+        </div>
+
+        <div class="wardrobe-tabs" role="tablist" aria-label="Kategori koleksi">
+          <button type="button" class="wardrobe-tab active" data-wtab="wearables" role="tab" aria-selected="true">✦ Wearables</button>
+          <button type="button" class="wardrobe-tab" data-wtab="weapons" role="tab" aria-selected="false">⚔ Skin <span id="wardrobe-skin-count">(0/14)</span></button>
+          <button type="button" class="wardrobe-tab" data-wtab="relics" role="tab" aria-selected="false">◈ Relic <span id="wardrobe-relic-count">(0/14)</span></button>
+        </div>
+
+        <div class="wardrobe-subfilters" id="wardrobe-subfilters"></div>
+
+        <div class="wardrobe-grid" id="wardrobe-grid"></div>
+
+        <div class="wardrobe-buff-bar" id="wardrobe-buff-bar"></div>
+      </aside>
+
+      <div class="wardrobe-right-controls">
+        <span class="wardrobe-drag-hint">⟳ Seret untuk putar 360°</span>
+        <button type="button" class="wardrobe-clear-btn" id="wardrobe-clear-all">↺ Lepas Semua</button>
+      </div>
+    </div>
   `
   document.body.appendChild(root)
 
@@ -379,7 +437,23 @@ export function createCombatHud(actions: CombatHudActions) {
   const modalDetailEl = root.querySelector('#map-detail-pane') as HTMLElement
   const tierTabButtons = Array.from(root.querySelectorAll('.tier-tab')) as HTMLButtonElement[]
 
+  const wardrobeEl = root.querySelector('#combat-wardrobe-modal') as HTMLElement
+  const wardrobeCloseEl = root.querySelector('#wardrobe-close') as HTMLButtonElement
+  const wardrobeTabs = Array.from(root.querySelectorAll('.wardrobe-tab')) as HTMLButtonElement[]
+  const wardrobeSkinCountEl = root.querySelector('#wardrobe-skin-count') as HTMLElement
+  const wardrobeRelicCountEl = root.querySelector('#wardrobe-relic-count') as HTMLElement
+  const wardrobeSubfiltersEl = root.querySelector('#wardrobe-subfilters') as HTMLElement
+  const wardrobeGridEl = root.querySelector('#wardrobe-grid') as HTMLElement
+  const wardrobeBuffBarEl = root.querySelector('#wardrobe-buff-bar') as HTMLElement
+  const wardrobeClearBtnEl = root.querySelector('#wardrobe-clear-all') as HTMLButtonElement
+
   let mapModalOpen = false
+  let wardrobeOpen = false
+  let activeWardrobeTab: 'wearables' | 'weapons' | 'relics' = 'wearables'
+  let activeWearableSlot: CosmeticSlot = 'head'
+  let activeWeaponFilter: WeaponId = 'pulse_spear'
+  let activeRelicFilter: 'all' | 'normal' | 'rage' = 'all'
+  let lastWardrobeKey = ''
   let relicPopoverPinned = false
   let activeTierFilter: 'all' | 'normal' | 'rage' = 'all'
   let selectedMapIndex = 0
@@ -483,12 +557,95 @@ export function createCombatHud(actions: CombatHudActions) {
   }
 
   endCardEl.addEventListener('click', e => {
+    const cosmeticBtn = (e.target as HTMLElement).closest('button[data-end-cosmetic]') as HTMLButtonElement | null
+    if (cosmeticBtn) {
+      const id = cosmeticBtn.dataset.endCosmetic as CosmeticId | undefined
+      if (id) {
+        actions.onEquipCosmetic?.(id)
+        lastEndKey = ''
+      }
+      return
+    }
+    const skinBtn = (e.target as HTMLElement).closest('button[data-end-skin]') as HTMLButtonElement | null
+    if (skinBtn) {
+      const weapon = skinBtn.dataset.endWeapon as WeaponId | undefined
+      const id = skinBtn.dataset.endSkin as WeaponSkinId | undefined
+      if (weapon && id) {
+        actions.onEquipWeaponSkin?.(id)
+        actions.onEquipWeapon(weapon)
+        lastEndKey = ''
+      }
+      return
+    }
     const btn = (e.target as HTMLElement).closest('button[data-end]') as HTMLButtonElement | null
     if (!btn) return
     const action = btn.dataset.end
     if (action === 'retry') actions.onRetry()
     else if (action === 'next') actions.onNextMap()
     else if (action === 'map') setMapModalOpen(true)
+  })
+
+  wardrobeCloseEl.addEventListener('click', () => setWardrobeOpen(false))
+  wardrobeClearBtnEl.addEventListener('click', () => {
+    if (activeWardrobeTab === 'weapons') {
+      actions.onUnequipAllWeaponSkins?.()
+    } else {
+      actions.onUnequipAllCosmetics?.()
+    }
+    lastWardrobeKey = ''
+    renderWardrobe()
+  })
+
+  for (const tab of wardrobeTabs) {
+    tab.addEventListener('click', () => {
+      const next = (tab.dataset.wtab as 'wearables' | 'weapons' | 'relics') || 'wearables'
+      if (next === activeWardrobeTab) return
+      activeWardrobeTab = next
+      for (const t of wardrobeTabs) {
+        const active = t.dataset.wtab === next
+        t.classList.toggle('active', active)
+        t.setAttribute('aria-selected', String(active))
+      }
+      if (next === 'weapons') {
+        actions.onEquipWeapon(activeWeaponFilter)
+      }
+      lastWardrobeKey = ''
+      renderWardrobe()
+    })
+  }
+
+  wardrobeSubfiltersEl.addEventListener('click', e => {
+    const btn = (e.target as HTMLElement).closest('button[data-wfilter]') as HTMLButtonElement | null
+    if (!btn) return
+    const val = btn.dataset.wfilter!
+    if (activeWardrobeTab === 'wearables') {
+      activeWearableSlot = val as CosmeticSlot
+    } else if (activeWardrobeTab === 'weapons') {
+      activeWeaponFilter = val as WeaponId
+      actions.onEquipWeapon(activeWeaponFilter)
+    } else {
+      activeRelicFilter = val as 'all' | 'normal' | 'rage'
+    }
+    lastWardrobeKey = ''
+    renderWardrobe()
+  })
+
+  wardrobeGridEl.addEventListener('click', e => {
+    const card = (e.target as HTMLElement).closest('button[data-cosmetic-id], button[data-skin-id]') as HTMLButtonElement | null
+    if (!card || card.disabled) return
+    const cid = card.dataset.cosmeticId as CosmeticId | undefined
+    if (cid) {
+      actions.onEquipCosmetic?.(cid)
+      lastWardrobeKey = ''
+      return
+    }
+    const sid = card.dataset.skinId as WeaponSkinId | undefined
+    const sweapon = card.dataset.skinWeapon as WeaponId | undefined
+    if (sid && sweapon) {
+      actions.onEquipWeaponSkin?.(sid)
+      actions.onEquipWeapon(sweapon)
+      lastWardrobeKey = ''
+    }
   })
 
   modalGridEl.addEventListener('click', e => {
@@ -654,6 +811,10 @@ export function createCombatHud(actions: CombatHudActions) {
     const best = snap.bestTimes[snap.mapIndex]
     const rank = snap.lastRank ?? snap.bestRanks?.[snap.mapIndex] ?? null
     const stats = snap.duelStats
+    const mapCosmetic = getCosmeticByMap(snap.mapIndex)
+    const cosmeticEquipped = mapCosmetic ? snap.equippedCosmetics?.[mapCosmetic.slot] === mapCosmetic.id : false
+    const droppedSkin = snap.lastDroppedWeaponSkin ? getWeaponSkinById(snap.lastDroppedWeaponSkin) : undefined
+    const droppedSkinEquipped = droppedSkin ? snap.equippedWeaponSkins?.[droppedSkin.weapon] === droppedSkin.id : false
     const key = [
       snap.status,
       snap.mapIndex,
@@ -661,6 +822,9 @@ export function createCombatHud(actions: CombatHudActions) {
       Math.ceil(Math.max(0, snap.boss.hp)),
       best ?? '',
       rank ?? '',
+      cosmeticEquipped ? '1' : '0',
+      snap.lastDroppedWeaponSkin ?? '',
+      droppedSkinEquipped ? '1' : '0',
       stats ? `${stats.damageTaken},${stats.perfectParries},${stats.perfectDodges},${stats.staggerBreaks}` : '',
     ].join('|')
     if (key === lastEndKey) return
@@ -713,6 +877,28 @@ export function createCombatHud(actions: CombatHudActions) {
             <span>${relic.effect}</span>
           </div>
         </div>
+        ${mapCosmetic ? `
+        <div class="end-reward-row" style="--reward-accent:${mapCosmetic.colorHex}">
+          <span class="end-reward-dot" style="background:${mapCosmetic.colorHex}"></span>
+          <div class="end-reward-info">
+            <strong>✦ Wearable Terbuka: ${mapCosmetic.name}</strong>
+            <span>${mapCosmetic.buffLabel}</span>
+          </div>
+          <button type="button" class="end-quick-btn ${cosmeticEquipped ? 'equipped' : ''}" data-end-cosmetic="${mapCosmetic.id}" data-end-slot="${mapCosmetic.slot}">
+            ${cosmeticEquipped ? 'Terpasang ✓' : 'Pasang Sekarang'}
+          </button>
+        </div>` : ''}
+        ${droppedSkin ? `
+        <div class="end-reward-row skin-drop" style="--reward-accent:${droppedSkin.colorHex}">
+          <span class="end-reward-dot" style="background:${droppedSkin.colorHex}"></span>
+          <div class="end-reward-info">
+            <strong>🎁 Skin Senjata Baru: ${droppedSkin.name}</strong>
+            <span>Kosmetik Eksklusif Map ${droppedSkin.mapIndex + 1}</span>
+          </div>
+          <button type="button" class="end-quick-btn ${droppedSkinEquipped ? 'equipped' : ''}" data-end-skin="${droppedSkin.id}" data-end-weapon="${droppedSkin.weapon}">
+            ${droppedSkinEquipped ? 'Terpasang ✓' : 'Pasang Skin'}
+          </button>
+        </div>` : ''}
         <div class="end-actions">
           ${snap.mapIndex < BOSS_ROSTER.length - 1 ? '<button type="button" class="end-btn primary" data-end="next">Lanjut Map Berikutnya</button>' : ''}
           <button type="button" class="end-btn" data-end="retry">Ulangi Duel</button>
@@ -748,10 +934,190 @@ export function createCombatHud(actions: CombatHudActions) {
     }
   }
 
+  function renderWardrobe() {
+    if (!lastSnap) return
+    const clearedSet = new Set(lastSnap.clearedMaps)
+    const equippedCosmetics = lastSnap.equippedCosmetics ?? {}
+    const unlockedSkins = new Set(lastSnap.unlockedWeaponSkins ?? [])
+    const equippedSkins = lastSnap.equippedWeaponSkins ?? {}
+    const unlockedRelics = new Set(lastSnap.unlockedRelics ?? [])
+
+    const key = [
+      activeWardrobeTab,
+      activeWearableSlot,
+      activeWeaponFilter,
+      activeRelicFilter,
+      lastSnap.clearedMaps.join(','),
+      JSON.stringify(equippedCosmetics),
+      Array.from(unlockedSkins).join(','),
+      JSON.stringify(equippedSkins),
+      Array.from(unlockedRelics).join(','),
+    ].join('|')
+    if (key === lastWardrobeKey) return
+    lastWardrobeKey = key
+
+    wardrobeSkinCountEl.textContent = `(${unlockedSkins.size}/${WEAPON_SKIN_CATALOG.length})`
+    wardrobeRelicCountEl.textContent = `(${unlockedRelics.size}/${BOSS_ROSTER.length})`
+    wardrobeClearBtnEl.hidden = activeWardrobeTab === 'relics'
+
+    if (activeWardrobeTab === 'wearables') {
+      const slotTabs: { id: CosmeticSlot; label: string }[] = [
+        { id: 'head', label: '🪖 Kepala' },
+        { id: 'back', label: '🪽 Punggung' },
+        { id: 'emblem', label: '🛡 Emblem' },
+        { id: 'aura', label: '✨ Aura' },
+      ]
+      wardrobeSubfiltersEl.innerHTML = slotTabs.map(s =>
+        `<button type="button" class="wardrobe-chip ${activeWearableSlot === s.id ? 'active' : ''}" data-wfilter="${s.id}">${s.label}</button>`,
+      ).join('')
+
+      const items = COSMETIC_CATALOG.filter(c => c.slot === activeWearableSlot)
+      wardrobeGridEl.innerHTML = items.map(item => {
+        const unlocked = clearedSet.has(item.mapIndex) || lastSnap!.unlockedMaps >= BOSS_ROSTER.length
+        const equipped = equippedCosmetics[item.slot] === item.id
+        const mapTag = item.tier === 'rage' ? `MAP ${item.mapIndex + 1} RAGE` : `MAP ${item.mapIndex + 1}`
+        const statusHtml = equipped
+          ? `<span class="w-status equipped">Terpasang ✓</span>`
+          : unlocked
+            ? `<span class="w-status ready">Tersedia</span>`
+            : `<span class="w-status locked">🔒 Map ${item.mapIndex + 1}</span>`
+
+        return `
+          <button
+            type="button"
+            class="wardrobe-card ${item.tier === 'rage' ? 'is-rage' : ''} ${equipped ? 'equipped' : ''} ${unlocked ? '' : 'locked'}"
+            data-cosmetic-id="${item.id}"
+            data-cosmetic-slot="${item.slot}"
+            style="--item-accent:${item.colorHex}"
+            ${unlocked ? '' : 'disabled'}
+          >
+            <div class="w-card-swatch" style="background:${item.colorHex}"></div>
+            <div class="w-card-body">
+              <strong class="w-card-name">${item.name}</strong>
+              <span class="w-card-map ${item.tier === 'rage' ? 'rage' : ''}">${mapTag}</span>
+              <div class="w-card-foot">
+                <span class="w-buff-pill">${item.buffLabel}</span>
+                ${statusHtml}
+              </div>
+            </div>
+          </button>
+        `
+      }).join('')
+
+      const buffPills = lastSnap.cosmeticBuffs ? formatCosmeticBuffSummary(lastSnap.cosmeticBuffs) : []
+      wardrobeBuffBarEl.innerHTML = `
+        <span class="w-buff-title">Total Buff Wearables Aktif</span>
+        <div class="w-buff-values">${buffPills.length > 0 ? buffPills.join(' · ') : 'Belum ada wearable terpasang'}</div>
+      `
+      return
+    }
+
+    if (activeWardrobeTab === 'weapons') {
+      const weaponTabs: { id: WeaponId; label: string }[] = [
+        { id: 'fists', label: '🥊 Tinju' },
+        { id: 'pulse_spear', label: '🔱 Tombak' },
+        { id: 'pulse_blaster', label: '🔫 Blaster' },
+      ]
+      wardrobeSubfiltersEl.innerHTML = weaponTabs.map(w =>
+        `<button type="button" class="wardrobe-chip ${activeWeaponFilter === w.id ? 'active' : ''}" data-wfilter="${w.id}">${w.label}</button>`,
+      ).join('')
+
+      const skins = WEAPON_SKIN_CATALOG.filter(s => s.weapon === activeWeaponFilter)
+      wardrobeGridEl.innerHTML = skins.map(skin => {
+        const unlocked = unlockedSkins.has(skin.id)
+        const equipped = equippedSkins[skin.weapon] === skin.id
+        const mapTag = skin.tier === 'rage' ? `MAP ${skin.mapIndex + 1} RAGE` : `MAP ${skin.mapIndex + 1}`
+        const statusHtml = equipped
+          ? `<span class="w-status equipped">Terpasang ✓</span>`
+          : unlocked
+            ? `<span class="w-status ready">Tersedia</span>`
+            : `<span class="w-status locked">🎲 Drop Map ${skin.mapIndex + 1}</span>`
+
+        return `
+          <button
+            type="button"
+            class="wardrobe-card ${skin.tier === 'rage' ? 'is-rage' : ''} ${equipped ? 'equipped' : ''} ${unlocked ? '' : 'locked'}"
+            data-skin-id="${skin.id}"
+            data-skin-weapon="${skin.weapon}"
+            style="--item-accent:${skin.colorHex}"
+            ${unlocked ? '' : 'disabled'}
+          >
+            <div class="w-card-swatch" style="background:${skin.colorHex}"></div>
+            <div class="w-card-body">
+              <strong class="w-card-name">${skin.name}</strong>
+              <span class="w-card-map ${skin.tier === 'rage' ? 'rage' : ''}">${mapTag}</span>
+              <div class="w-card-foot">
+                <span class="w-buff-pill cosmetic">Kosmetik</span>
+                ${statusHtml}
+              </div>
+            </div>
+          </button>
+        `
+      }).join('')
+
+      wardrobeBuffBarEl.innerHTML = `
+        <span class="w-buff-title">Koleksi Skin Senjata · 100% Kosmetik (Tanpa Buff)</span>
+        <div class="w-buff-values">Peluang drop 40% tiap menang · 60% Rank S · Garansi 100% di kemenangan ke-3</div>
+      `
+      return
+    }
+
+    // Relics Tab
+    const relicTabs: { id: 'all' | 'normal' | 'rage'; label: string }[] = [
+      { id: 'all', label: 'Semua 14' },
+      { id: 'normal', label: 'Normal 1–7' },
+      { id: 'rage', label: 'Rage 8–14' },
+    ]
+    wardrobeSubfiltersEl.innerHTML = relicTabs.map(r =>
+      `<button type="button" class="wardrobe-chip ${activeRelicFilter === r.id ? 'active' : ''}" data-wfilter="${r.id}">${r.label}</button>`,
+    ).join('')
+
+    const bosses = BOSS_ROSTER.filter(b =>
+      activeRelicFilter === 'all' ? true : activeRelicFilter === 'rage' ? Boolean(b.isRage) : !b.isRage,
+    )
+    wardrobeGridEl.innerHTML = bosses.map(boss => {
+      const active = unlockedRelics.has(boss.relic.id)
+      const color = hexCss(boss.relic.color)
+      const mapTag = boss.isRage ? `MAP ${boss.mapIndex + 1} RAGE` : `MAP ${boss.mapIndex + 1}`
+      return `
+        <div class="wardrobe-card relic-readonly ${boss.isRage ? 'is-rage' : ''} ${active ? 'equipped' : 'locked'}" style="--item-accent:${color}">
+          <div class="w-card-relic-ico" style="color:${color}">${RELIC_ICONS[boss.relic.id]}</div>
+          <div class="w-card-body">
+            <strong class="w-card-name">${boss.relic.name}</strong>
+            <span class="w-card-map ${boss.isRage ? 'rage' : ''}">${mapTag}</span>
+            <div class="w-relic-effect">${boss.relic.effect}</div>
+          </div>
+        </div>
+      `
+    }).join('')
+
+    wardrobeBuffBarEl.innerHTML = `
+      <span class="w-buff-title">Relic Pasif Permanen (${unlockedRelics.size}/${BOSS_ROSTER.length} Aktif)</span>
+      <div class="w-buff-values">Semua Relic yang terbuka otomatis aktif di setiap duel</div>
+    `
+  }
+
+  function setWardrobeOpen(open: boolean) {
+    if (wardrobeOpen === open) return
+    wardrobeOpen = open
+    wardrobeEl.hidden = !open
+    if (open) {
+      if (mapModalOpen) setMapModalOpen(false)
+      lastWardrobeKey = ''
+      renderWardrobe()
+    }
+    actions.onWardrobeChange?.(open)
+  }
+
+  function isWardrobeOpen(): boolean {
+    return wardrobeOpen
+  }
+
   function setMapModalOpen(open: boolean) {
     mapModalOpen = open
     modalEl.hidden = !open
     if (open) {
+      if (wardrobeOpen) setWardrobeOpen(false)
       if (lastSnap) selectedMapIndex = lastSnap.mapIndex
       lastModalKey = ''
       lastDetailKey = ''
@@ -1043,6 +1409,7 @@ export function createCombatHud(actions: CombatHudActions) {
 
     renderEndOverlay(snap)
     if (mapModalOpen) renderMapModal()
+    if (wardrobeOpen) renderWardrobe()
   }
 
   function updateLockReticle(worldPos: THREE.Vector3, camera: THREE.Camera, visible: boolean) {
@@ -1076,6 +1443,8 @@ export function createCombatHud(actions: CombatHudActions) {
     setPointerLocked,
     setMapModalOpen,
     isMapModalOpen,
+    setWardrobeOpen,
+    isWardrobeOpen,
     showBanner,
     showBossSkill,
     flashPlayerHit,
