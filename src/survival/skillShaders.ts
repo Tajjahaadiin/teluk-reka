@@ -38,73 +38,98 @@ const TELEGRAPH_FRAG = /* glsl */ `
     vec2 c = vUv * 2.0 - 1.0;
     float r = length(c);
     float ang = atan(c.y, c.x);
-    float alpha = 0.0;
-    vec3 col = mix(uColorA, uColorB, uProgress);
+
+    vec3 darkBase = uColorA * 0.22 + vec3(0.04, 0.03, 0.06);
+    float parryWindow = smoothstep(0.78, 0.94, uProgress);
+    float parryFlash = parryWindow * (0.65 + 0.35 * sin(uTime * 42.0));
+    vec3 parryCol = vec3(1.0, 0.96, 0.80);
+
+    vec3 col = mix(uColorA, uColorB, uProgress * 0.65);
+    float baseMask = 0.0;
+    float glowMask = 0.0;
+    float rimMask = 0.0;
 
     if (uKind == 0) {
-      // Swirl Vortex Shader (Map 1 & 8)
+      // 01 Swirl Vortex (Map 1 & 8)
+      float inside = smoothstep(1.0, 0.95, r);
       float spiral = sin(ang * 5.0 + r * 14.0 - uTime * 8.0) * 0.5 + 0.5;
-      float ring = smoothstep(0.98, 0.86, r) * smoothstep(0.08, 0.25, r);
-      float edge = smoothstep(0.82, 0.96, r) * smoothstep(1.0, 0.96, r);
-      float fill = smoothstep(uProgress + 0.05, uProgress - 0.05, r) * 0.42;
-      alpha = (spiral * 0.55 * ring + edge * 0.95 + fill) * smoothstep(1.0, 0.94, r);
-      col = mix(uColorA, uColorB, spiral * 0.65 + edge * 0.35);
+      float ring = smoothstep(0.96, 0.84, r) * smoothstep(0.10, 0.26, r);
+      float fillWave = smoothstep(uProgress + 0.05, uProgress - 0.06, r) * 0.45;
+      baseMask = inside;
+      glowMask = (spiral * 0.72 * ring + fillWave) * inside;
+      rimMask = smoothstep(0.84, 0.95, r) * inside;
+      col = mix(uColorA, uColorB, spiral * 0.62 + rimMask * 0.38);
     } else if (uKind == 1) {
-      // Scrolling Beam / Lane Shader (Map 2, 9, 11)
-      float core = exp(-abs(c.x) * 4.2);
-      float chev = sin((vUv.y * 16.0 - uTime * 11.0) + abs(c.x) * 4.0) * 0.5 + 0.5;
-      float flicker = 0.82 + 0.18 * sin(uTime * 36.0 + vUv.y * 22.0);
-      float edge = smoothstep(0.75, 0.95, abs(c.x)) * 0.85;
-      float sweep = smoothstep(uProgress + 0.08, uProgress - 0.04, vUv.y) * 0.35;
-      alpha = (core * 0.72 + chev * 0.32 + edge + sweep) * flicker;
-      col = mix(uColorA, uColorB, core * 0.7 + chev * 0.3);
+      // 02 Scrolling Beam / Line Lane / Cross-X (Map 2, 9, 11)
+      float inside = smoothstep(1.0, 0.94, abs(c.x));
+      float core = exp(-abs(c.x) * 3.8);
+      float chev = smoothstep(0.35, 0.85, sin((vUv.y * 16.0 - uTime * 11.0) + abs(c.x) * 4.2) * 0.5 + 0.5);
+      float flicker = 0.86 + 0.14 * sin(uTime * 36.0 + vUv.y * 22.0);
+      float sweep = smoothstep(uProgress + 0.08, uProgress - 0.04, vUv.y) * 0.38;
+      baseMask = inside;
+      glowMask = (core * 0.65 + chev * 0.52 + sweep) * flicker * inside;
+      rimMask = smoothstep(0.76, 0.93, abs(c.x)) * inside;
+      col = mix(uColorA, uColorB, core * 0.65 + chev * 0.35);
     } else if (uKind == 2) {
-      // Molten Fissure Crack Shader (Map 3 & 10)
+      // 03 Molten Fissure Crack (Map 3 & 10)
+      float inside = smoothstep(1.0, 0.95, r);
       float crackA = abs(sin(c.x * 12.0 + sin(c.y * 9.0 + uTime * 2.0) * 1.4));
       float crackB = abs(sin((c.x * 0.7 + c.y * 0.7) * 14.0 - uTime * 1.5));
-      float cracks = (smoothstep(0.18, 0.0, crackA) + smoothstep(0.16, 0.0, crackB)) * 0.85;
-      float heat = smoothstep(1.0, 0.15, r) * (0.28 + 0.45 * uProgress);
-      float rim = smoothstep(0.84, 0.96, r) * smoothstep(1.0, 0.96, r);
-      alpha = clamp(cracks * smoothstep(1.0, 0.4, r) + heat + rim * 0.9, 0.0, 1.0);
-      col = mix(uColorA, uColorB, clamp(cracks + rim * 0.5, 0.0, 1.0));
+      float cracks = (smoothstep(0.20, 0.0, crackA) + smoothstep(0.18, 0.0, crackB)) * 0.92;
+      float heat = smoothstep(1.0, 0.15, r) * (0.24 + 0.42 * uProgress);
+      baseMask = inside;
+      glowMask = clamp(cracks * smoothstep(1.0, 0.35, r) + heat, 0.0, 1.0) * inside;
+      rimMask = smoothstep(0.84, 0.95, r) * inside;
+      col = mix(uColorA, uColorB, clamp(cracks * 0.85 + rimMask * 0.35, 0.0, 1.0));
     } else if (uKind == 4) {
-      // Hex-Grid Reactor Shield Shader (Map 5 & 12)
+      // 05 Hex-Grid Reactor Zone (Map 5 & 12)
+      float inside = smoothstep(1.02, 0.94, r);
       float grid = hexGrid(c);
       float wave = smoothstep(0.10, 0.0, abs(r - uProgress));
-      float rim = smoothstep(0.84, 0.97, r) * smoothstep(1.0, 0.97, r);
-      alpha = clamp((grid * 0.52 + 0.16 + wave * 0.85 + rim * 0.95) * smoothstep(1.02, 0.94, r), 0.0, 1.0);
-      col = mix(uColorA, uColorB, clamp(grid * 0.6 + wave, 0.0, 1.0));
+      baseMask = inside;
+      glowMask = clamp(grid * 0.75 + wave * 0.90, 0.0, 1.0) * inside;
+      rimMask = smoothstep(0.84, 0.96, r) * inside;
+      col = mix(uColorA, uColorB, clamp(grid * 0.55 + wave, 0.0, 1.0));
     } else {
-      // Fresnel Impact / Expanding Ring Shader (Map 4, 6, 7, 13, 14)
-      float ring = smoothstep(0.09, 0.0, abs(r - uProgress));
-      float outer = smoothstep(0.85, 0.97, r) * smoothstep(1.0, 0.97, r);
+      // 04 Fresnel Impact / Expanding Ring (Map 4, 6, 7, 13, 14)
+      float inside = smoothstep(1.02, 0.94, r);
+      float wave = smoothstep(0.09, 0.0, abs(r - uProgress));
       float pulse = 0.5 + 0.5 * sin(uTime * 16.0 - r * 10.0);
-      float fill = smoothstep(uProgress + 0.04, 0.0, r) * (0.22 + 0.22 * pulse);
-      alpha = clamp((ring * 0.95 + outer * 0.95 + fill) * smoothstep(1.02, 0.94, r), 0.0, 1.0);
-      col = mix(uColorA, uColorB, clamp(ring + outer * 0.5, 0.0, 1.0));
+      float fill = smoothstep(uProgress + 0.04, 0.0, r) * (0.24 + 0.22 * pulse);
+      baseMask = inside;
+      glowMask = clamp(wave * 0.95 + fill, 0.0, 1.0) * inside;
+      rimMask = smoothstep(0.85, 0.96, r) * inside;
+      col = mix(uColorA, uColorB, clamp(wave + rimMask * 0.45, 0.0, 1.0));
     }
 
-    alpha *= uOpacity;
-    if (alpha < 0.01) discard;
-    gl_FragColor = vec4(col, alpha);
+    vec3 finalCol = mix(darkBase, col, clamp(glowMask + rimMask * 0.75, 0.0, 1.0));
+    finalCol = mix(finalCol, parryCol, clamp(rimMask * parryFlash, 0.0, 1.0));
+    float finalAlpha = clamp(max(baseMask * 0.66, max(glowMask * 0.92, rimMask * 0.98)), 0.0, 1.0) * uOpacity;
+    if (finalAlpha < 0.01) discard;
+    gl_FragColor = vec4(finalCol, finalAlpha);
   }
 `
 
-export function createTelegraphShaderMaterial(kind: ShaderKind = 'fresnel', colorA = 0xff5a26, colorB = 0xffffff) {
+export function createTelegraphShaderMaterial(
+  kind: ShaderKind = 'fresnel',
+  colorA = 0xff5a26,
+  colorB = 0xffffff,
+  additive = false,
+) {
   return new THREE.ShaderMaterial({
     vertexShader: TELEGRAPH_VERT,
     fragmentShader: TELEGRAPH_FRAG,
     uniforms: {
       uTime: { value: 0 },
       uProgress: { value: 0 },
-      uOpacity: { value: 0.85 },
+      uOpacity: { value: 0.92 },
       uColorA: { value: new THREE.Color(colorA) },
       uColorB: { value: new THREE.Color(colorB) },
       uKind: { value: shaderKindToInt(kind) },
     },
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -247,10 +272,11 @@ export function createSkillTelegraphPool(slotCount = 16) {
     slots.push({ active: false, age: 0, duration: 0.6, mesh, mat })
   }
 
-  // Dual-beam 3D sweeping laser (Nova Storg Map 11)
+  // Dual-beam 3D sweeping laser (Nova Storg Map 11): aerial core Additive, floor track NormalBlending
   const beamGroup = new THREE.Group()
   beamGroup.visible = false
-  const beamMat = createTelegraphShaderMaterial('beam', 0xb84dff, 0x3ef2ff)
+  const beamAirMat = createTelegraphShaderMaterial('beam', 0xb84dff, 0x3ef2ff, true)
+  const beamFloorMat = createTelegraphShaderMaterial('beam', 0xb84dff, 0x3ef2ff, false)
   const beamCoreGeo = new THREE.CylinderGeometry(0.18, 0.22, 1, 10, 1, true)
   beamCoreGeo.rotateX(Math.PI / 2)
   beamCoreGeo.translate(0, 0, 0.5)
@@ -258,10 +284,10 @@ export function createSkillTelegraphPool(slotCount = 16) {
   const beamMeshes: THREE.Mesh[] = []
   const beamFloorMeshes: THREE.Mesh[] = []
   for (let i = 0; i < 2; i++) {
-    const bm = new THREE.Mesh(beamCoreGeo, beamMat)
+    const bm = new THREE.Mesh(beamCoreGeo, beamAirMat)
     bm.rotation.y = i * Math.PI
     bm.renderOrder = 5
-    const fm = new THREE.Mesh(beamFloorGeo, beamMat)
+    const fm = new THREE.Mesh(beamFloorGeo, beamFloorMat)
     fm.rotation.y = i * Math.PI
     fm.renderOrder = 3
     beamGroup.add(bm, fm)
@@ -309,8 +335,10 @@ export function createSkillTelegraphPool(slotCount = 16) {
     beamGroup.visible = true
     beamGroup.position.set(x, y, z)
     beamGroup.rotation.y = angle
-    beamMat.uniforms.uColorA.value.setHex(color)
-    beamMat.uniforms.uOpacity.value = 0.92
+    beamAirMat.uniforms.uColorA.value.setHex(color)
+    beamAirMat.uniforms.uOpacity.value = 0.92
+    beamFloorMat.uniforms.uColorA.value.setHex(color)
+    beamFloorMat.uniforms.uOpacity.value = 0.92
     for (let i = 0; i < 2; i++) {
       beamMeshes[i].scale.set(1, 1, length)
       beamFloorMeshes[i].position.y = -y + 0.06
@@ -334,8 +362,10 @@ export function createSkillTelegraphPool(slotCount = 16) {
     }
     if (beamFade > 0) {
       beamFade = Math.max(0, beamFade - dt)
-      beamMat.uniforms.uTime.value = elapsed
-      beamMat.uniforms.uProgress.value = (elapsed * 1.4) % 1
+      beamAirMat.uniforms.uTime.value = elapsed
+      beamAirMat.uniforms.uProgress.value = (elapsed * 1.4) % 1
+      beamFloorMat.uniforms.uTime.value = elapsed
+      beamFloorMat.uniforms.uProgress.value = (elapsed * 1.4) % 1
       if (beamFade <= 0) beamGroup.visible = false
     }
   }

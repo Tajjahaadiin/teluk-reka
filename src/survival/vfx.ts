@@ -115,17 +115,23 @@ function createRingTexture(): THREE.CanvasTexture {
 
 function createChevronTexture(): THREE.CanvasTexture {
   const tex = makeCanvasTexture(128, (ctx, s) => {
-    ctx.fillStyle = 'rgba(255, 42, 68, 0.16)'
+    // High-contrast dark translucent backing so chevrons stay razor sharp on bright sand
+    ctx.fillStyle = 'rgba(28, 10, 14, 0.74)'
     ctx.fillRect(0, 0, s, s)
-    ctx.strokeStyle = 'rgba(255, 110, 120, 0.95)'
+    // Solid dark-crimson left & right border rails
+    ctx.fillStyle = 'rgba(138, 18, 36, 0.96)'
+    ctx.fillRect(0, 0, 6, s)
+    ctx.fillRect(s - 6, 0, 6, s)
+    // Crisp bright neon chevrons in center
+    ctx.strokeStyle = 'rgba(255, 224, 150, 0.98)'
     ctx.lineWidth = 10
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     for (const y of [s * 0.28, s * 0.78]) {
       ctx.beginPath()
-      ctx.moveTo(s * 0.18, y + s * 0.16)
+      ctx.moveTo(s * 0.20, y + s * 0.16)
       ctx.lineTo(s * 0.5, y - s * 0.14)
-      ctx.lineTo(s * 0.82, y + s * 0.16)
+      ctx.lineTo(s * 0.80, y + s * 0.16)
       ctx.stroke()
     }
   })
@@ -430,15 +436,18 @@ export function createCombatVfx(): CombatVfx {
     shieldWireMat.opacity = (parryWindow ? 0.72 : 0.42) + shieldFlash * 0.35
   }
 
-  // --- 5. Boss Telegraph Floor Indicators ---
+  // --- 5. Boss Telegraph Floor Indicators (High-Contrast NormalBlending for basic dash/slam/barrage) ---
   const dashLaneMat = new THREE.MeshBasicMaterial({
-    color: 0xff3b54,
+    color: 0xff5a42,
     map: chevronTex,
     transparent: true,
-    opacity: 0.75,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.86,
+    blending: THREE.NormalBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   })
   const dashLaneGeo = new THREE.PlaneGeometry(1, 12)
   dashLaneGeo.rotateX(-Math.PI / 2)
@@ -453,10 +462,13 @@ export function createCombatVfx(): CombatVfx {
     color: 0xff3b54,
     map: ringTex,
     transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.9,
+    blending: THREE.NormalBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   })
   const slamOuterMesh = new THREE.Mesh(slamOuterGeo, slamOuterMat)
   slamOuterMesh.visible = false
@@ -466,12 +478,15 @@ export function createCombatVfx(): CombatVfx {
   const slamFillGeo = new THREE.CircleGeometry(1.0, 40)
   slamFillGeo.rotateX(-Math.PI / 2)
   const slamFillMat = new THREE.MeshBasicMaterial({
-    color: 0xff2b48,
+    color: 0x5c1020,
     transparent: true,
-    opacity: 0.28,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.52,
+    blending: THREE.NormalBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   })
   const slamFillMesh = new THREE.Mesh(slamFillGeo, slamFillMat)
   slamFillMesh.visible = false
@@ -484,10 +499,13 @@ export function createCombatVfx(): CombatVfx {
     color: 0xd142ff,
     map: ringTex,
     transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.88,
+    blending: THREE.NormalBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   })
   const telegraphPool = createSkillTelegraphPool(16)
   root.add(telegraphPool.root)
@@ -502,6 +520,8 @@ export function createCombatVfx(): CombatVfx {
   let lastBossZ = 0
   let elapsed = 0
   const tmpStreakTarget = new THREE.Vector3()
+  const tmpTeleColor = new THREE.Color()
+  const parryFlashColor = new THREE.Color(0xfff5cc)
 
   function emit(event: CombatEvent) {
     switch (event.type) {
@@ -1197,63 +1217,60 @@ export function createCombatVfx(): CombatVfx {
 
     telegraphPool.update(dt)
 
-    // --- Boss Telegraph Floor Indicators ---
+    // --- Boss Telegraph Floor Indicators (Basic dash / slam / barrage ONLY — unique skills use telegraphPool!) ---
     const isTelegraph = boss.state === 'telegraph'
     const groundY = arenaHeight(boss.x, boss.z) + 0.06
-    const pulse = 0.65 + 0.35 * Math.sin(elapsed * 18 + boss.telegraphProgress * 8)
+    const pulse = 0.72 + 0.28 * Math.sin(elapsed * 18 + boss.telegraphProgress * 8)
+    const parryFlash = boss.telegraphProgress >= 0.8 ? 0.5 + 0.5 * Math.sin(elapsed * 42) : 0
 
-    dashLaneMesh.visible = isTelegraph && (boss.attackKind === 'dash' || boss.attackKind === 'blitz')
+    dashLaneMesh.visible = isTelegraph && boss.attackKind === 'dash'
     if (dashLaneMesh.visible) {
       const len = Math.hypot(boss.attackDirX, boss.attackDirZ)
       const dx = len > 1e-4 ? boss.attackDirX / len : Math.sin(boss.yaw)
       const dz = len > 1e-4 ? boss.attackDirZ / len : Math.cos(boss.yaw)
-      const laneLen = boss.attackKind === 'blitz' ? 14 : 12
+      const laneLen = 12
       const midX = boss.x + dx * (laneLen * 0.5)
       const midZ = boss.z + dz * (laneLen * 0.5)
       dashLaneMesh.position.set(midX, arenaHeight(midX, midZ) + 0.07, midZ)
       dashLaneMesh.rotation.y = Math.atan2(dx, dz)
       dashLaneMesh.scale.set(boss.config.radius * 1.8, 1, 1)
-      dashLaneMat.color.setHex(boss.attackKind === 'blitz' ? 0xffc845 : 0xff3b54)
+      tmpTeleColor.setHex(0xff5a42)
+      if (parryFlash > 0) tmpTeleColor.lerp(parryFlashColor, parryFlash * 0.75)
+      dashLaneMat.color.copy(tmpTeleColor)
       chevronTex.offset.y = -elapsed * 2.8
-      dashLaneMat.opacity = (0.38 + 0.45 * boss.telegraphProgress) * pulse
+      dashLaneMat.opacity = parryFlash > 0 ? 0.96 : (0.58 + 0.34 * boss.telegraphProgress) * pulse
     }
 
-    const isAreaSkill =
-      boss.attackKind === 'slam' ||
-      boss.attackKind === 'vortex' ||
-      boss.attackKind === 'quake' ||
-      boss.attackKind === 'divebomb' ||
-      boss.attackKind === 'cataclysm'
-    const isSlam = isTelegraph && isAreaSkill
+    const isSlam = isTelegraph && boss.attackKind === 'slam'
     slamOuterMesh.visible = isSlam
     slamFillMesh.visible = isSlam
     if (isSlam) {
-      const cx = boss.attackKind === 'divebomb' ? boss.targetX : boss.x
-      const cz = boss.attackKind === 'divebomb' ? boss.targetZ : boss.z
-      const cy = arenaHeight(cx, cz) + 0.06
-      const slamR = boss.attackKind === 'slam' ? boss.config.slamRadius : boss.config.uniqueSkill.radius
-      const col = boss.attackKind === 'slam' ? 0xff3b54 : boss.config.uniqueSkill.color
-      slamOuterMat.color.setHex(col)
-      slamFillMat.color.setHex(col)
-      slamOuterMesh.position.set(cx, cy, cz)
+      const cy = arenaHeight(boss.x, boss.z) + 0.06
+      const slamR = boss.config.slamRadius
+      tmpTeleColor.setHex(0xff3b54)
+      slamFillMat.color.copy(tmpTeleColor).multiplyScalar(0.38)
+      if (parryFlash > 0) tmpTeleColor.lerp(parryFlashColor, parryFlash * 0.75)
+      slamOuterMat.color.copy(tmpTeleColor)
+      slamOuterMesh.position.set(boss.x, cy, boss.z)
       slamOuterMesh.scale.setScalar(slamR)
-      slamOuterMat.opacity = (0.52 + 0.45 * boss.telegraphProgress) * pulse
+      slamOuterMat.opacity = parryFlash > 0 ? 0.96 : (0.62 + 0.34 * boss.telegraphProgress) * pulse
 
       const fillR = Math.max(0.05, slamR * THREE.MathUtils.clamp(boss.telegraphProgress, 0, 1))
-      slamFillMesh.position.set(cx, cy - 0.01, cz)
+      slamFillMesh.position.set(boss.x, cy - 0.01, boss.z)
       slamFillMesh.scale.setScalar(fillR)
-      slamFillMat.opacity = 0.2 + 0.34 * boss.telegraphProgress
+      slamFillMat.opacity = 0.42 + 0.24 * boss.telegraphProgress
     }
 
-    barrageRingMesh.visible =
-      isTelegraph && (boss.attackKind === 'barrage' || boss.attackKind === 'nova' || boss.attackKind === 'shell_spin')
+    barrageRingMesh.visible = isTelegraph && boss.attackKind === 'barrage'
     if (barrageRingMesh.visible) {
       const baseR = boss.config.radius * 1.65
-      barrageRingMat.color.setHex(boss.attackKind === 'barrage' ? 0xb566ff : boss.config.uniqueSkill.color)
+      tmpTeleColor.setHex(0xb566ff)
+      if (parryFlash > 0) tmpTeleColor.lerp(parryFlashColor, parryFlash * 0.75)
+      barrageRingMat.color.copy(tmpTeleColor)
       barrageRingMesh.position.set(boss.x, groundY, boss.z)
       barrageRingMesh.scale.setScalar(baseR * (0.9 + 0.18 * pulse))
       barrageRingMesh.rotation.y = elapsed * 2.8
-      barrageRingMat.opacity = (0.45 + 0.48 * boss.telegraphProgress) * pulse
+      barrageRingMat.opacity = parryFlash > 0 ? 0.96 : (0.58 + 0.36 * boss.telegraphProgress) * pulse
     }
   }
 

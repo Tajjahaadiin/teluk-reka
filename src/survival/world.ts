@@ -86,12 +86,12 @@ export function createBossWorld(): BossWorld {
   bossPivot.name = 'BossPivot'
   root.add(bossPivot)
 
-  // Glowing Phase 2 Enraged aura ring around boss base
+  // Tilted torso-height Phase-2 / Stagger energy rings (keeps floor 100% clean for telegraphs!)
   const auraGroup = new THREE.Group()
   auraGroup.name = 'BossEnrageAura'
   auraGroup.visible = false
   const auraOuterMat = new THREE.MeshBasicMaterial({
-    color: 0xff3b5c,
+    color: 0xff7b42,
     transparent: true,
     opacity: 0.78,
     blending: THREE.AdditiveBlending,
@@ -99,18 +99,17 @@ export function createBossWorld(): BossWorld {
     side: THREE.DoubleSide,
   })
   const auraInnerMat = new THREE.MeshBasicMaterial({
-    color: 0x3ef2d6,
+    color: 0xffe066,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.56,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   })
-  const auraOuter = new THREE.Mesh(new THREE.RingGeometry(0.84, 1.0, 40), auraOuterMat)
-  auraOuter.rotation.x = -Math.PI / 2
-  const auraInner = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.7, 32), auraInnerMat)
-  auraInner.rotation.x = -Math.PI / 2
-  auraInner.position.y = 0.02
+  const auraOuter = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.045, 10, 40), auraOuterMat)
+  auraOuter.rotation.set(Math.PI * 0.38, 0, 0.25)
+  const auraInner = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.025, 8, 36), auraInnerMat)
+  auraInner.rotation.set(-Math.PI * 0.36, 0.3, -0.28)
   auraGroup.add(auraOuter, auraInner)
   root.add(auraGroup)
 
@@ -190,7 +189,12 @@ export function createBossWorld(): BossWorld {
   let prevBossZ = 0
   let prevBossYaw = 0
   let hasPrevPose = false
+  let phaseDarken = 0
   const skyBlendTarget = new THREE.Color(0xffffff)
+  const duskTarget = new THREE.Color(0x263547)
+  const stormTarget = new THREE.Color(0x120816)
+  const baseFogColor = new THREE.Color(0xcff2f8)
+  const baseHemiColor = new THREE.Color(0xfff8ee)
   const gurtorgCrimson = new THREE.Color(0xff3b5c)
   const gurtorgGold = new THREE.Color(0xffc845)
 
@@ -215,6 +219,7 @@ export function createBossWorld(): BossWorld {
     activeRig = rig
     activeConfig = config
     appliedThemeMapIndex = -1
+    phaseDarken = 0
     deathProgress = 0
     smoothPitch = 0
     smoothRoll = 0
@@ -232,8 +237,10 @@ export function createBossWorld(): BossWorld {
   function applyTheme(config: BossConfig, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, fog: THREE.Fog) {
     sun.color.setHex(config.sunColor)
     sun.intensity = config.sunIntensity
-    fog.color.setHex(config.fogColor)
-    hemi.color.setHex(config.skyColor).lerp(skyBlendTarget, 0.35)
+    baseFogColor.setHex(config.fogColor)
+    fog.color.copy(baseFogColor)
+    baseHemiColor.setHex(config.skyColor).lerp(skyBlendTarget, 0.35)
+    hemi.color.copy(baseHemiColor)
     hemi.groundColor.setHex(config.fogColor)
     hemi.intensity = Math.max(0.85, config.sunIntensity * 0.56)
     appliedThemeMapIndex = config.mapIndex
@@ -258,7 +265,7 @@ export function createBossWorld(): BossWorld {
           return poses.idle
         case 'intro':
         case 'recover':
-          return boss.phase === 2 ? 'rage_transform' : poses.idle
+          return poses.idle
       }
     }
     switch (boss.state) {
@@ -294,6 +301,20 @@ export function createBossWorld(): BossWorld {
 
     const dt = lastSyncTime > 0 ? Math.min(0.05, Math.max(0, time - lastSyncTime)) : 0
     lastSyncTime = time
+
+    // Smooth Phase-2 atmosphere darkening (Map 1-7 warm dusk, Map 8-14 storm darken)
+    const targetDark = boss.phase === 2 && boss.state !== 'dead' ? 1 : 0
+    phaseDarken += (targetDark - phaseDarken) * Math.min(1, dt * 2.2)
+    if (phaseDarken > 0.002) {
+      const isRageMap = Boolean(boss.config.isRage)
+      sun.intensity = boss.config.sunIntensity * (1 - phaseDarken * (isRageMap ? 0.25 : 0.18))
+      fog.color.copy(baseFogColor).lerp(isRageMap ? stormTarget : duskTarget, phaseDarken * (isRageMap ? 0.32 : 0.22))
+      hemi.color.copy(baseHemiColor).lerp(isRageMap ? stormTarget : duskTarget, phaseDarken * 0.22)
+    } else if (appliedThemeMapIndex === boss.config.mapIndex) {
+      sun.intensity = boss.config.sunIntensity
+      fog.color.copy(baseFogColor)
+      hemi.color.copy(baseHemiColor)
+    }
 
     if (activeRig) {
       activeRig.setRageIntensity?.(boss.phase === 2 ? 1.0 : 0.35)
@@ -550,35 +571,32 @@ export function createBossWorld(): BossWorld {
       }
     }
 
-    // Phase 2 Enraged aura ring (or armored Aegis Shell Spin glow, or Gurtorg royal attack surge, or staggered gold pulse)
-    const gurtorgAttacking =
-      boss.config.id === 'gurtorg' && (boss.state === 'telegraph' || boss.state === 'execute')
+    // Torso-height tilted Phase-2 aura (Map 1-7 Normal) & Gold Stagger ring (all Maps 1-14)
+    // Map 8-14 Rage Bosses already have attachPhase2Overdrive() torso rings, so hide auraGroup except on Stagger!
     const isStaggered = boss.state === 'staggered'
-    const showAura = (boss.phase === 2 || boss.armored || gurtorgAttacking || isStaggered) && boss.state !== 'dead'
+    const isRageMap = Boolean(boss.config.isRage)
+    const showAura =
+      boss.state !== 'dead' &&
+      (isStaggered || (!isRageMap && (boss.phase === 2 || boss.armored)))
     auraGroup.visible = showAura
     if (showAura) {
-      const surge = gurtorgAttacking ? 0.22 * (0.5 + 0.5 * Math.sin(time * 13)) : 0
-      const pulse = 1 + 0.12 * Math.sin(time * 7.5) + surge
-      const baseRadius = boss.config.radius * (gurtorgAttacking ? 1.52 : 1.38)
-      auraGroup.position.set(boss.x, arenaHeight(boss.x, boss.z) + 0.08, boss.z)
+      const pulse = 1 + 0.09 * Math.sin(time * 7.5)
+      const baseRadius = boss.config.radius * (isStaggered ? 1.18 : 1.05)
+      auraGroup.position.set(boss.x, boss.y + boss.config.radius * 0.55, boss.z)
       auraGroup.scale.setScalar(baseRadius * pulse)
-      auraGroup.rotation.y = time * (gurtorgAttacking ? 3.2 : 1.8)
+      auraOuter.rotation.z = time * (isStaggered ? 3.2 : 2.1)
+      auraOuter.rotation.y = time * 1.4
+      auraInner.rotation.z = -time * (isStaggered ? 3.6 : 2.5)
       if (isStaggered) {
         auraOuterMat.color.setHex(0xffe066)
         auraInnerMat.color.setHex(0xfff4a8)
-        auraOuterMat.opacity = 0.68 + 0.28 * Math.sin(time * 12)
-        auraInnerMat.opacity = 0.5 + 0.28 * Math.cos(time * 10)
-      } else if (gurtorgAttacking) {
-        const blend = 0.5 + 0.5 * Math.sin(time * 11)
-        auraOuterMat.color.copy(gurtorgCrimson).lerp(gurtorgGold, blend)
-        auraInnerMat.color.copy(gurtorgGold).lerp(gurtorgCrimson, blend * 0.5)
-        auraOuterMat.opacity = 0.78 + 0.2 * Math.sin(time * 12)
-        auraInnerMat.opacity = 0.62 + 0.25 * Math.cos(time * 10)
+        auraOuterMat.opacity = 0.72 + 0.24 * Math.sin(time * 12)
+        auraInnerMat.opacity = 0.52 + 0.24 * Math.cos(time * 10)
       } else {
         auraOuterMat.color.setHex(boss.config.accentColor)
-        auraInnerMat.color.setHex(0x3ef2d6)
-        auraOuterMat.opacity = 0.62 + 0.3 * Math.sin(time * 8.5)
-        auraInnerMat.opacity = 0.42 + 0.25 * Math.cos(time * 7.0)
+        auraInnerMat.color.setHex(0xffe066)
+        auraOuterMat.opacity = 0.66 + 0.26 * Math.sin(time * 8.5)
+        auraInnerMat.opacity = 0.44 + 0.22 * Math.cos(time * 7.0)
       }
     }
 
