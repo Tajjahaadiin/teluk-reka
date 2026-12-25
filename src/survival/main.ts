@@ -65,8 +65,8 @@ const cameraFx = createCameraFx()
 
 function syncCameraMode() {
   if (cameraModeLabel) {
-    const modeText = rig.mode === 'follow' ? 'Ikuti' : 'Bebas'
-    cameraModeLabel.textContent = rig.lockOn ? `Kamera: ${modeText} · Lock` : `Kamera: ${modeText}`
+    const modeText = rig.mode === 'follow' ? 'IKUTI' : 'BEBAS'
+    cameraModeLabel.textContent = rig.lockOn ? `${modeText} · LOCK` : modeText
   }
   canvas.dataset.mode = rig.mode
 }
@@ -177,6 +177,7 @@ function handleEvents(events: readonly CombatEvent[]) {
       if (ev.fx.hitStopMs) hitStopTimer = Math.max(hitStopTimer, ev.fx.hitStopMs / 1000)
     } else if (ev.type === 'bossSkill') {
       cameraFx.addShake(0.16)
+      hud.showBossSkill(ev.skillName, ev.color)
       hud.showBanner(`⚡ ${ev.skillName.toUpperCase()}`, `${ev.bossName} mengaktifkan skill unik!`, 'enrage')
     } else if (ev.type === 'perfectDodge') {
       cameraFx.addFovKick(2.2)
@@ -313,6 +314,8 @@ const hud = createCombatHud({
   onSelectMap: mapIndex => {
     engine.selectMap(mapIndex)
     hud.setMapModalOpen(false)
+    input.resume()
+    setPaused(false)
     loadCurrentMap(true)
     canvas.focus({ preventScroll: true })
   },
@@ -322,12 +325,16 @@ const hud = createCombatHud({
   },
   onRetry: () => {
     engine.selectMap(engine.state.mapIndex)
+    input.resume()
+    setPaused(false)
     loadCurrentMap(true)
     canvas.focus({ preventScroll: true })
   },
   onNextMap: () => {
     const nextIdx = Math.min(BOSS_ROSTER.length - 1, engine.state.mapIndex + 1)
     engine.selectMap(nextIdx)
+    input.resume()
+    setPaused(false)
     loadCurrentMap(true)
     canvas.focus({ preventScroll: true })
   },
@@ -368,6 +375,10 @@ const input = bindCombatInput(canvas, {
   onPause: value => {
     if (value && hud.isMapModalOpen()) {
       hud.setMapModalOpen(false)
+      input.resume()
+      return
+    }
+    if (value && engine.state.status !== 'fighting') {
       input.resume()
       return
     }
