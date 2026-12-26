@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import { BOSS_ROSTER } from './bosses.ts'
+import { BOSS_ROSTER, prizeOpen } from './bosses.ts'
 import {
   COSMETIC_CATALOG,
   WEAPON_SKIN_CATALOG,
@@ -10,6 +10,7 @@ import {
 import { createDuelHud, type DuelScene, type DuelView, type ToastTone } from './hud/duelHud.ts'
 import { ICONS, RELIC_ICONS } from './hud/icons.ts'
 import type {
+  BossConfig,
   CosmeticBuff,
   CosmeticId,
   CosmeticSlot,
@@ -97,6 +98,11 @@ function stripMapPrefix(title: string): string {
   return title.replace(/^Map\s+\d+\s*·\s*/i, '')
 }
 
+type Tier = 'normal' | 'rage' | 'abyss'
+type TierFilter = 'all' | Tier
+const TIER_NAMES: Record<Tier, string> = { normal: 'Normal', rage: 'Rage', abyss: 'Palung' }
+const tierOf = (boss: BossConfig): Tier => (boss.isAbyss ? 'abyss' : boss.isRage ? 'rage' : 'normal')
+
 const RANK_LABELS: Record<RankGrade, string> = {
   S: 'Sempurna',
   A: 'Unggul',
@@ -134,6 +140,7 @@ export function createCombatHud(actions: CombatHudActions) {
               <button type="button" class="tier-tab active" data-tier="all" role="tab" aria-selected="true">Semua <span class="tab-count">${BOSS_ROSTER.length}</span></button>
               <button type="button" class="tier-tab" data-tier="normal" role="tab" aria-selected="false">Normal <span class="tab-count">1–7</span></button>
               <button type="button" class="tier-tab" data-tier="rage" role="tab" aria-selected="false">Rage <span class="tab-count">8–14</span></button>
+              <button type="button" class="tier-tab" data-tier="abyss" role="tab" aria-selected="false">Palung <span class="tab-count">15–19</span></button>
             </div>
           </div>
           <div class="map-head-actions">
@@ -206,13 +213,13 @@ export function createCombatHud(actions: CombatHudActions) {
   let activeWardrobeTab: 'wearables' | 'weapons' | 'relics' = 'wearables'
   let activeWearableSlot: CosmeticSlot = 'head'
   let activeWeaponFilter: WeaponId = 'pulse_spear'
-  let activeRelicFilter: 'all' | 'normal' | 'rage' = 'all'
+  let activeRelicFilter: TierFilter = 'all'
   let lastWardrobeKey = ''
   let triedOn: CosmeticId | WeaponSkinId | null = null
   /** Where the pointer rested at the last click, so new cards under it are not tried on. */
   let restX = -1
   let restY = -1
-  let activeTierFilter: 'all' | 'normal' | 'rage' = 'all'
+  let activeTierFilter: TierFilter = 'all'
   let selectedMapIndex = 0
   let lastSnap: CombatHudSnapshot | null = null
   let lastModalKey = ''
@@ -236,7 +243,7 @@ export function createCombatHud(actions: CombatHudActions) {
 
   for (const tab of tierTabButtons) {
     tab.addEventListener('click', () => {
-      const tier = (tab.dataset.tier as 'all' | 'normal' | 'rage') || 'all'
+      const tier = (tab.dataset.tier as TierFilter) || 'all'
       if (tier === activeTierFilter) return
       activeTierFilter = tier
       for (const t of tierTabButtons) {
@@ -325,7 +332,7 @@ export function createCombatHud(actions: CombatHudActions) {
       activeWeaponFilter = val as WeaponId
       actions.onEquipWeapon(activeWeaponFilter)
     } else {
-      activeRelicFilter = val as 'all' | 'normal' | 'rage'
+      activeRelicFilter = val as TierFilter
     }
     tryOn(null)
     actions.onWardrobeView?.(wardrobeView())
@@ -422,9 +429,7 @@ export function createCombatHud(actions: CombatHudActions) {
   }
 
   function getFilteredRoster() {
-    if (activeTierFilter === 'normal') return BOSS_ROSTER.filter(b => !b.isRage)
-    if (activeTierFilter === 'rage') return BOSS_ROSTER.filter(b => Boolean(b.isRage))
-    return BOSS_ROSTER
+    return BOSS_ROSTER.filter(boss => activeTierFilter === 'all' || tierOf(boss) === activeTierFilter)
   }
 
   function renderMapDetail() {
@@ -438,15 +443,16 @@ export function createCombatHud(actions: CombatHudActions) {
 
     const skillColor = hexCss(cfg.uniqueSkill.color)
     const relicColor = hexCss(cfg.relic.color)
-    const isRage = Boolean(cfg.isRage)
-    const tierBadge = `Wilayah ${cfg.mapIndex + 1}${isRage ? ', tingkat Rage' : ''}`
+    const tier = tierOf(cfg)
+    const tierBadge = `Wilayah ${cfg.mapIndex + 1}${tier === 'normal' ? '' : `, tingkat ${TIER_NAMES[tier]}`}`
     const recordText = best !== undefined ? formatTime(best) : 'Belum ada'
     const subTitle = stripMapPrefix(cfg.title)
 
-    modalDetailEl.classList.toggle('is-rage', isRage)
+    modalDetailEl.classList.toggle('is-rage', tier === 'rage')
+    modalDetailEl.classList.toggle('is-abyss', tier === 'abyss')
     modalDetailEl.innerHTML = `
       <div class="detail-top">
-        <span class="detail-tier-badge ${isRage ? 'rage' : 'normal'}">${tierBadge}</span>
+        <span class="detail-tier-badge ${tier}">${tierBadge}</span>
         <h3 class="detail-boss-name">${cfg.name}</h3>
         <div class="detail-boss-sub">${subTitle}</div>
         <p class="detail-boss-lore">${cfg.lore}</p>
@@ -470,7 +476,7 @@ export function createCombatHud(actions: CombatHudActions) {
 
       <button
         type="button"
-        class="map-cta-btn ${isRage ? 'rage' : 'normal'}"
+        class="map-cta-btn ${tier}"
         data-launch-map="${cfg.mapIndex}"
         ${unlocked ? '' : 'disabled'}
       >
@@ -502,7 +508,7 @@ export function createCombatHud(actions: CombatHudActions) {
       const unlocked = boss.mapIndex < lastSnap!.unlockedMaps
       const cleared = clearedSet.has(boss.mapIndex)
       const selected = boss.mapIndex === selectedMapIndex
-      const isRage = Boolean(boss.isRage)
+      const tier = tierOf(boss)
       const best = lastSnap!.bestTimes[boss.mapIndex]
       const bestRank = bestRanks[boss.mapIndex]
       const recordText = best !== undefined ? formatTime(best) : 'Belum ada rekor'
@@ -519,13 +525,13 @@ export function createCombatHud(actions: CombatHudActions) {
       return `
         <button
           type="button"
-          class="map-card ${isRage ? 'is-rage' : 'is-normal'} ${unlocked ? 'unlocked' : 'locked'} ${selected ? 'selected' : ''}"
+          class="map-card is-${tier} ${unlocked ? 'unlocked' : 'locked'} ${selected ? 'selected' : ''}"
           data-map-index="${boss.mapIndex}"
           role="option"
           aria-selected="${selected}"
         >
           <div class="map-card-top">
-            <span class="map-card-num">Wilayah ${boss.mapIndex + 1}${isRage ? '<em class="map-rage-tag">Rage</em>' : ''}</span>
+            <span class="map-card-num">Wilayah ${boss.mapIndex + 1}${tier === 'normal' ? '' : `<em class="map-tier-tag ${tier}">${TIER_NAMES[tier]}</em>`}</span>
             ${statusPill}
           </div>
           <strong class="map-card-boss">${boss.name}</strong>
@@ -574,10 +580,14 @@ export function createCombatHud(actions: CombatHudActions) {
 
     if (snap.status === 'victory') {
       const isFinal = snap.mapIndex === BOSS_ROSTER.length - 1
-      const headline = isFinal ? 'Seluruh Teluk Reka bebas' : 'Wilayah direbut'
+      // The last shadow falls, and the ground below the bay opens.
+      const opensAbyss = !snap.boss.config.isAbyss && Boolean(BOSS_ROSTER[snap.mapIndex + 1]?.isAbyss)
+      const headline = isFinal ? 'Seluruh Teluk Reka bebas' : opensAbyss ? 'Palung terbuka' : 'Wilayah direbut'
       const subtitle = isFinal
         ? `${snap.boss.config.name} tumbang. Semua ${BOSS_ROSTER.length} wilayah cyborg telah dibebaskan.`
-        : `${snap.boss.config.name} berhasil ditaklukkan.`
+        : opensAbyss
+          ? `${snap.boss.config.name} tumbang, dan dasar laut terbelah. Lima penguasa palung menunggu di bawah.`
+          : `${snap.boss.config.name} berhasil ditaklukkan.`
       const bestLine = best !== undefined ? `Rekor ${formatTime(best)}` : 'Kemenangan pertama'
       const relic = snap.boss.config.relic
       const relicColor = hexCss(relic.color)
@@ -717,8 +727,8 @@ export function createCombatHud(actions: CombatHudActions) {
           note: item.buffLabel,
           accent: item.colorHex,
           region: item.mapIndex + 1,
-          rage: item.tier === 'rage',
-          open: clearedSet.has(item.mapIndex) || lastSnap!.unlockedMaps >= BOSS_ROSTER.length,
+          tier: item.tier,
+          open: prizeOpen(item.mapIndex, lastSnap!.clearedMaps, lastSnap!.unlockedMaps),
           worn: equippedCosmetics[item.slot] === item.id,
         }),
       ).join('')
@@ -732,6 +742,9 @@ export function createCombatHud(actions: CombatHudActions) {
         { id: 'fists', label: 'Tinju' },
         { id: 'pulse_spear', label: 'Tombak' },
         { id: 'pulse_blaster', label: 'Blaster' },
+        { id: 'tide_blades', label: 'Sabit' },
+        { id: 'abyss_sword', label: 'Pedang' },
+        { id: 'anchor_hammer', label: 'Palu' },
       ]
       wardrobeSubfiltersEl.innerHTML = weaponTabs.map(w =>
         `<button type="button" class="wardrobe-chip ${activeWeaponFilter === w.id ? 'active' : ''}" data-wfilter="${w.id}">${w.label}</button>`,
@@ -745,7 +758,7 @@ export function createCombatHud(actions: CombatHudActions) {
           note: '',
           accent: skin.colorHex,
           region: skin.mapIndex + 1,
-          rage: skin.tier === 'rage',
+          tier: skin.tier,
           open: unlockedSkins.has(skin.id),
           worn: equippedSkins[skin.weapon] === skin.id,
         }),
@@ -756,28 +769,27 @@ export function createCombatHud(actions: CombatHudActions) {
     }
 
     // Relics Tab
-    const relicTabs: { id: 'all' | 'normal' | 'rage'; label: string }[] = [
+    const relicTabs: { id: TierFilter; label: string }[] = [
       { id: 'all', label: 'Semua' },
       { id: 'normal', label: 'Normal, 1–7' },
       { id: 'rage', label: 'Rage, 8–14' },
+      { id: 'abyss', label: 'Palung, 15–19' },
     ]
     wardrobeSubfiltersEl.innerHTML = relicTabs.map(r =>
       `<button type="button" class="wardrobe-chip ${activeRelicFilter === r.id ? 'active' : ''}" data-wfilter="${r.id}">${r.label}</button>`,
     ).join('')
 
-    const bosses = BOSS_ROSTER.filter(b =>
-      activeRelicFilter === 'all' ? true : activeRelicFilter === 'rage' ? Boolean(b.isRage) : !b.isRage,
-    )
+    const bosses = BOSS_ROSTER.filter(boss => activeRelicFilter === 'all' || tierOf(boss) === activeRelicFilter)
     wardrobeGridEl.innerHTML = bosses.map(boss => {
       const active = unlockedRelics.has(boss.relic.id)
       const color = hexCss(boss.relic.color)
       const mapTag = `Wilayah ${boss.mapIndex + 1}`
       return `
-        <div class="wardrobe-card ${boss.isRage ? 'is-rage' : ''} ${active ? 'equipped' : 'locked'}" style="--item-accent:${color}">
+        <div class="wardrobe-card is-${tierOf(boss)} ${active ? 'equipped' : 'locked'}" style="--item-accent:${color}">
           <div class="w-card-relic-ico" style="color:${color}">${RELIC_ICONS[boss.relic.id]}</div>
           <div class="w-card-body">
             <strong class="w-card-name">${boss.relic.name}</strong>
-            <span class="w-card-map ${boss.isRage ? 'rage' : ''}">${mapTag}</span>
+            <span class="w-card-map ${tierOf(boss)}">${mapTag}</span>
             <div class="w-relic-effect">${boss.relic.effect}</div>
           </div>
         </div>
@@ -795,7 +807,7 @@ export function createCombatHud(actions: CombatHudActions) {
     note: string
     accent: string
     region: number
-    rage: boolean
+    tier: Tier
     open: boolean
     worn: boolean
   }): string {
@@ -803,7 +815,7 @@ export function createCombatHud(actions: CombatHudActions) {
     return `
       <button
         type="button"
-        class="wardrobe-tile ${item.rage ? 'is-rage' : ''} ${item.worn ? 'worn' : ''} ${item.open ? '' : 'locked'}"
+        class="wardrobe-tile is-${item.tier} ${item.worn ? 'worn' : ''} ${item.open ? '' : 'locked'}"
         ${item.data}
         aria-pressed="${item.worn}"
         aria-disabled="${!item.open}"
@@ -829,7 +841,7 @@ export function createCombatHud(actions: CombatHudActions) {
       const boss = BOSS_ROSTER[item.mapIndex]
       const open = skin
         ? Boolean(lastSnap.unlockedWeaponSkins?.includes(skin.id))
-        : lastSnap.clearedMaps.includes(item.mapIndex) || lastSnap.unlockedMaps >= BOSS_ROSTER.length
+        : prizeOpen(item.mapIndex, lastSnap.clearedMaps, lastSnap.unlockedMaps)
       title = item.name
       words = skin ? skin.desc : COSMETIC_CATALOG.find(entry => entry.id === triedOn)?.buffLabel ?? ''
       if (!open) words += `${words.endsWith('.') ? '' : '.'} ${skin ? 'Peluang didapat dari' : 'Kalahkan'} ${boss.name}, wilayah ${item.mapIndex + 1}.`

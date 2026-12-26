@@ -15,6 +15,9 @@ const TAU = Math.PI * 2
 export type DuelActionName =
   | 'jab' | 'buoyBash' | 'uppercut' | 'dashPunch' | 'heavyPunch'
   | 'spearSweepL' | 'spearSweepR' | 'spearSlam' | 'spearLunge' | 'heavyThrust'
+  | 'twinCutR' | 'twinCutL' | 'twinCross' | 'twinPounce' | 'twinWhirl' | 'twinRiposte' | 'chargeTwin'
+  | 'greatSweepL' | 'greatSweepR' | 'greatCleave' | 'greatRush' | 'greatHeavy' | 'chargeGreat'
+  | 'hammerSwingL' | 'hammerSwingR' | 'hammerSlam' | 'hammerRush' | 'hammerQuake' | 'chargeHammer'
   | 'chargeHold' | 'chargeAim' | 'riposte' | 'plungeFall' | 'plungeLand' | 'spin'
   | 'shoot' | 'shootHeavy'
   | 'drink' | 'flinch' | 'knockdown' | 'parry' | 'guardHit' | 'backstep' | 'land'
@@ -29,6 +32,12 @@ export const GUARD_POSE: Partial<Pose> = {
   legOffLZ: 0.17, legOffRZ: -0.15, legLX: -0.12, legRX: 0.16,
 }
 
+/** What a heavy weapon on the right shoulder adds to standing and running. */
+export const SHOULDER_POSE: Partial<Pose> = {
+  chestRotY: -0.1, chestRotZ: 0.05, rootRotZ: 0.02,
+  armRX: -0.55, armRY: -0.1, reachRY: 0.05, toolX: -0.05, toolRX: -1.75, toolRY: -0.25,
+}
+
 /** Feet planted wide with the left boot in front, scaled by how deep the stance is. */
 const stance = (front: number, back = front): Partial<Pose> => ({
   legOffLZ: 0.3 * front, legLX: -0.3 * front,
@@ -40,6 +49,29 @@ const COIL: Partial<Pose> = {
   rootY: -0.1, rootRotX: 0.1, chestRotX: 0.08, chestRotY: -0.86, headRotY: 0.74,
   armRX: 0.04, armRY: 0.8, reachRZ: -0.16, toolZ: -0.62,
   armLX: -0.62, armLY: 0.34, reachLZ: 0.1,
+}
+
+/** Both blades drawn back, low like a cat. */
+const TWIN_COIL: Partial<Pose> = {
+  ...stance(0.9),
+  rootY: -0.2, rootRotX: 0.24, chestRotX: 0.16, chestRotY: -0.3, headRotX: -0.3, headRotY: 0.24,
+  armRX: 0.5, armRY: -1.0, reachRZ: -0.2, armLX: 0.4, armLY: 0.9, reachLZ: -0.16,
+}
+
+/** Greatsword over the right shoulder. */
+const GREAT_COIL: Partial<Pose> = {
+  ...stance(0.85),
+  rootY: -0.12, rootRotX: 0.04, rootRotY: -0.24, chestRotX: -0.1, chestRotY: -0.7, headRotY: 0.86,
+  armRX: -1.75, armRY: -0.5, reachRY: 0.12, reachRZ: -0.1, toolRX: -0.4, toolZ: -0.1,
+  armLX: -0.7, armLY: 0.3, reachLZ: 0.12,
+}
+
+/** Hammer behind the head, weight on the heels. */
+const HAMMER_COIL: Partial<Pose> = {
+  ...stance(0.8, 1),
+  rootY: -0.06, rootRotX: -0.14, chestRotX: -0.3, chestRotY: -0.4, headRotX: 0.24, headRotY: 0.4,
+  armRX: -2.5, armRY: 0.2, reachRY: 0.2, reachRZ: -0.06, toolRX: -0.5, toolRZ: 0,
+  armLX: -1.5, armLY: -0.3, reachLY: 0.1,
 }
 
 /** Knees at the chest, chin in the collar, arms round the shins. */
@@ -151,6 +183,143 @@ export function duelActions(keyed: KeyedAction): Record<DuelActionName, ActionDe
       [0.64, { ...stance(1.3), rootY: -0.14, rootZ: 0.27, rootRotX: 0.28, chestRotX: 0.1, chestRotY: 0.76, headRotY: -0.62, headRotX: -0.2, armRX: -0.54, armRY: -0.54, reachRZ: 0.42, toolZ: 0.66, armLX: 0.85, armLZ: 0.3 }, 'out'],
       [1, {}],
     ], { fadeIn: 0.05 }),
+
+    // ── Twin sickles ───────────────────────────────────────────────────────
+    twinCutR: attack([
+      [0, {}],
+      [0.22, { ...stance(0.3), rootY: -0.08, rootRotY: -0.16, chestRotY: -0.8, chestRotZ: 0.1, headRotY: 0.72, armRX: -0.5, armRY: -1.1, reachRZ: -0.12, armLX: -0.5, armLY: -0.4, reachLZ: 0.1 }, 'out'],
+      [0.4, { ...stance(0.7), rootY: -0.1, rootZ: 0.12, rootRotX: 0.18, chestRotY: 0.3, headRotY: -0.24, armRX: -0.12, armRY: 0.3, reachRZ: 0.28, armLX: 0.1, armLY: 0.5, scaleZ: 1.04 }, 'in'],
+      [0.54, { ...stance(0.8), rootY: -0.12, rootZ: 0.14, rootRotX: 0.18, rootRotY: 0.14, chestRotY: 0.86, chestRotZ: -0.08, headRotY: -0.7, armRX: 0.1, armRY: 1.2, reachRZ: 0.16, armLX: 0.2, armLY: 0.9, reachLZ: -0.1 }, 'out'],
+      [1, {}],
+    ], { runs: true, fadeIn: 0.05 }),
+    twinCutL: attack([
+      [0, { chestRotY: 0.6, armRY: 0.8, armLY: 0.7 }],
+      [0.2, { ...stance(0.5), rootY: -0.1, rootRotY: 0.14, chestRotY: 0.84, chestRotZ: -0.1, headRotY: -0.72, armLX: -0.6, armLY: 1.1, reachLZ: -0.1, armRX: 0.2, armRY: 0.9 }, 'out'],
+      [0.4, { ...stance(0.7), rootY: -0.1, rootZ: 0.12, rootRotX: 0.18, chestRotY: -0.3, headRotY: 0.24, armLX: -0.12, armLY: -0.3, reachLZ: 0.28, armRX: 0.1, armRY: -0.4, scaleZ: 1.04 }, 'in'],
+      [0.54, { ...stance(0.8), rootY: -0.12, rootZ: 0.14, rootRotX: 0.18, rootRotY: -0.14, chestRotY: -0.86, chestRotZ: 0.08, headRotY: 0.7, armLX: 0.1, armLY: -1.2, reachLZ: 0.16, armRX: 0.2, armRY: -0.9, reachRZ: -0.1 }, 'out'],
+      [1, {}],
+    ], { runs: true, fadeIn: 0.05 }),
+    // Both blades come down across each other out of a small leap.
+    twinCross: attack([
+      [0, {}],
+      [0.26, { rootY: 0.24, rootRotX: -0.12, chestRotX: -0.26, headRotX: 0.1, armRX: -2.0, armRY: -0.7, reachRY: 0.12, armLX: -2.0, armLY: 0.7, reachLY: 0.12, legLX: -0.7, legRX: 0.5, legLiftL: 0.16, legLiftR: 0.12, scaleY: 1.05 }, 'out'],
+      [0.4, { ...stance(1), rootY: -0.18, rootZ: 0.16, rootRotX: 0.3, chestRotX: 0.3, headRotX: -0.34, armRX: -0.1, armRY: 0.7, reachRZ: 0.3, armLX: -0.1, armLY: -0.7, reachLZ: 0.3, scaleY: 0.93, scaleZ: 1.05 }, 'in'],
+      [0.56, { ...stance(1.1), rootY: -0.2, rootZ: 0.18, rootRotX: 0.28, chestRotX: 0.28, headRotX: -0.34, armRX: 0.4, armRY: 1.2, reachRZ: 0.14, armLX: 0.4, armLY: -1.2, reachLZ: 0.14, scaleY: 0.96 }, 'out'],
+      [1, {}],
+    ], { fadeIn: 0.05 }),
+    twinPounce: attack([
+      [0, {}],
+      [0.24, { ...TWIN_COIL, legOffLZ: 0.2, legLX: -0.5 }, 'out'],
+      [0.4, { rootY: 0.1, rootZ: 0.2, rootRotX: 0.42, chestRotX: 0.1, headRotX: -0.36, armRX: -0.36, armRY: 0.3, reachRZ: 0.36, armLX: -0.36, armLY: -0.3, reachLZ: 0.36, legLX: 0.5, legOffLZ: -0.2, legRX: 0.9, legOffRZ: -0.36, scaleZ: 1.1, scaleY: 0.96 }, 'in'],
+      [0.6, { ...stance(1.2), rootY: -0.18, rootZ: 0.2, rootRotX: 0.26, chestRotX: 0.14, headRotX: -0.26, armRX: 0.24, armRY: -1.0, armLX: 0.24, armLY: 1.0 }, 'out'],
+      [1, {}],
+    ], { fadeIn: 0.05 }),
+    // A full turn with both arms spread.
+    twinWhirl: attack([
+      [0, TWIN_COIL],
+      [0.18, { ...TWIN_COIL, rootY: -0.24, rootRotY: -0.7, scaleY: 0.95 }, 'out'],
+      [0.4, { rootY: 0.1, rootRotX: 0.1, rootRotY: TAU * 0.52, chestRotY: 0.2, armRX: -0.06, armRY: -0.8, reachRZ: 0.14, armLX: -0.06, armLY: -0.2, reachLZ: 0.2, legLiftR: 0.12, legRX: 0.4, scaleX: 1.05, scaleZ: 1.05 }, 'in'],
+      [0.64, { ...stance(1), rootY: -0.16, rootZ: 0.1, rootRotX: 0.2, rootRotY: TAU, chestRotY: 0.6, headRotY: -0.5, armRX: 0.1, armRY: 0.6, armLX: 0.1, armLY: 0.9 }, 'out'],
+      [0.6401, { ...stance(1), rootY: -0.16, rootZ: 0.1, rootRotX: 0.2, chestRotY: 0.6, headRotY: -0.5, armRX: 0.1, armRY: 0.6, armLX: 0.1, armLY: 0.9 }, 'linear'],
+      [1, {}],
+    ], { fadeIn: 0.05 }),
+    // Both points in, then torn apart.
+    twinRiposte: attack([
+      [0, {}],
+      [0.3, { ...TWIN_COIL, rootY: -0.24, scaleY: 0.93 }, 'out'],
+      [0.4, { ...stance(1.3), rootY: -0.06, rootZ: 0.3, rootRotX: 0.34, headRotX: -0.3, armRX: -0.4, armRY: 0.24, reachRZ: 0.46, armLX: -0.4, armLY: -0.24, reachLZ: 0.46, scaleZ: 1.12, scaleY: 0.95 }, 'in'],
+      [0.58, { ...stance(1.3), rootY: -0.06, rootZ: 0.32, rootRotX: 0.34, headRotX: -0.3, armRX: -0.42, armRY: 0.3, reachRZ: 0.44, armLX: -0.42, armLY: -0.3, reachLZ: 0.44 }, 'out'],
+      [0.72, { ...stance(0.8), rootY: 0.04, rootZ: 0.02, rootRotX: -0.12, chestRotX: -0.2, armRX: -0.4, armRY: -1.3, armLX: -0.4, armLY: 1.3 }, 'out'],
+      [1, {}],
+    ]),
+    chargeTwin: keyed(0.3, [[0, {}], [1, TWIN_COIL, 'out']], { fadeIn: 0.09 }),
+
+    // ── Greatsword ─────────────────────────────────────────────────────────
+    greatSweepL: attack([
+      [0, {}],
+      [0.29, { ...stance(0.5), rootY: -0.1, rootRotY: -0.34, chestRotY: -0.95, chestRotZ: 0.12, headRotY: 1.0, armRX: -0.5, armRY: -1.3, reachRZ: -0.14, toolZ: 0.06, armLX: -0.8, armLY: 0.4, reachLZ: 0.14 }, 'out'],
+      [0.4, { ...stance(1), rootY: -0.1, rootZ: 0.12, rootRotX: 0.18, chestRotX: 0.08, chestRotY: 0.14, headRotY: -0.1, armRX: -0.12, armRY: 0, reachRZ: 0.32, toolZ: 0.16, armLX: 0.1, scaleZ: 1.05 }, 'in'],
+      [0.52, { ...stance(1.1), rootY: -0.12, rootZ: 0.14, rootRotX: 0.18, rootRotY: 0.34, chestRotX: 0.1, chestRotY: 0.94, headRotY: -0.76, armRX: 0.06, armRY: 1.2, reachRZ: 0.24, toolZ: 0.12, armLX: 0.7, armLZ: 0.36 }, 'out'],
+      [0.72, { ...stance(1), rootY: -0.12, rootZ: 0.12, rootRotX: 0.16, rootRotY: 0.4, chestRotX: 0.12, chestRotY: 1.02, headRotY: -0.84, armRX: 0.14, armRY: 1.4, reachRZ: 0.16, armLX: 0.64, armLZ: 0.36 }, 'out'],
+      [1, {}],
+    ], { runs: true }),
+    greatSweepR: attack([
+      [0, { chestRotY: 0.7, armRY: 1 }],
+      [0.27, { ...stance(0.7), rootY: -0.16, rootRotY: 0.36, chestRotX: 0.12, chestRotY: 0.98, headRotY: -0.86, armRX: 0.24, armRY: 1.34, reachRZ: 0.08, armLX: 0.5, armLZ: 0.3 }, 'out'],
+      [0.4, { ...stance(0.9), rootY: -0.04, rootZ: 0.12, rootRotX: 0.12, chestRotY: -0.04, headRotY: 0.06, armRX: -0.26, armRY: 0, reachRZ: 0.32, toolZ: 0.16, armLX: -0.3, scaleZ: 1.05 }, 'in'],
+      [0.52, { ...stance(0.8), rootY: 0.02, rootZ: 0.08, rootRotY: -0.3, chestRotX: -0.1, chestRotY: -0.86, headRotY: 0.8, armRX: -0.9, armRY: -1.24, reachRZ: 0.08, toolZ: 0.12, armLX: -0.6, armLY: 0.24 }, 'out'],
+      [0.72, { ...stance(0.7), rootRotY: -0.34, chestRotX: -0.12, chestRotY: -0.94, headRotY: 0.88, armRX: -1.1, armRY: -1.4, armLX: -0.6, armLY: 0.24 }, 'out'],
+      [1, {}],
+    ], { runs: true }),
+    greatCleave: attack([
+      [0, {}],
+      [0.3, { ...HAMMER_COIL, rootY: 0.18, legLiftL: 0.14, legLX: -0.6, scaleY: 1.05, toolRZ: 1.5 }, 'out'],
+      [0.4, { ...stance(1.15), rootY: -0.2, rootZ: 0.16, rootRotX: 0.3, chestRotX: 0.4, chestRotY: 0.18, headRotX: -0.36, armRX: -0.5, armRY: 0.22, reachRZ: 0.3, toolZ: 0.14, toolRZ: 1.5, armLX: 0.1, scaleY: 0.9, scaleX: 1.05, scaleZ: 1.06 }, 'in'],
+      [0.47, { ...stance(1.2), rootY: -0.15, rootZ: 0.16, rootRotX: 0.26, chestRotX: 0.35, chestRotY: 0.18, headRotX: -0.3, armRX: -0.46, armRY: 0.22, reachRZ: 0.28, toolZ: 0.12, toolRZ: 1.5, armLX: 0.16, scaleY: 0.98 }, 'out'],
+      [0.74, { ...stance(1.1), rootY: -0.15, rootZ: 0.14, rootRotX: 0.24, chestRotX: 0.34, chestRotY: 0.16, headRotX: -0.28, armRX: -0.4, armRY: 0.2, reachRZ: 0.24, toolRZ: 1.4, armLX: 0.16 }],
+      [1, {}],
+    ]),
+    // Runs with the point trailing in the sand, then rips it upwards.
+    greatRush: attack([
+      [0, {}],
+      [0.26, { ...stance(0.9), rootY: -0.2, rootRotX: 0.26, chestRotX: 0.1, chestRotY: -0.9, headRotX: -0.2, headRotY: 0.8, armRX: 0.7, armRY: -1.3, reachRZ: -0.2, toolRZ: 0.8, armLX: -0.7, armLY: 0.3 }, 'out'],
+      [0.4, { ...stance(1.1), rootY: 0, rootZ: 0.18, rootRotX: 0.16, chestRotY: 0.3, headRotY: -0.24, armRX: -0.4, armRY: -0.1, reachRZ: 0.4, reachRY: 0.1, toolZ: 0.2, toolRZ: 0.8, armLX: 0.5, scaleZ: 1.08 }, 'in'],
+      [0.56, { ...stance(0.7), rootY: 0.1, rootZ: 0.14, rootRotX: -0.1, rootRotY: 0.24, chestRotX: -0.2, chestRotY: 0.9, headRotY: -0.8, armRX: -1.6, armRY: 0.7, reachRY: 0.2, toolZ: 0.1, toolRZ: 0.8, armLX: 0.8, armLZ: 0.4, scaleY: 1.04 }, 'out'],
+      [1, {}],
+    ]),
+    greatHeavy: attack([
+      [0, GREAT_COIL],
+      [0.22, { ...GREAT_COIL, rootY: -0.18, rootRotY: -0.44, chestRotY: -0.95, headRotY: 1.1, scaleY: 0.95 }, 'out'],
+      [0.4, { ...stance(1.3), rootY: -0.14, rootZ: 0.24, rootRotX: 0.26, chestRotX: 0.2, chestRotY: 0.3, headRotX: -0.2, headRotY: -0.2, armRX: -0.24, armRY: 0.04, reachRZ: 0.42, toolZ: 0.3, toolRZ: 0.7, armLX: 0.5, armLZ: 0.3, scaleZ: 1.1, scaleY: 0.94 }, 'in'],
+      [0.54, { ...stance(1.35), rootY: -0.18, rootZ: 0.26, rootRotX: 0.28, rootRotY: 0.3, chestRotX: 0.26, chestRotY: 0.95, headRotX: -0.2, headRotY: -0.8, armRX: 0.24, armRY: 1.1, reachRZ: 0.3, toolZ: 0.2, toolRZ: 0.5, armLX: 0.85, armLZ: 0.4 }, 'out'],
+      [0.74, { ...stance(1.2), rootY: -0.16, rootZ: 0.22, rootRotX: 0.24, rootRotY: 0.3, chestRotX: 0.24, chestRotY: 0.98, headRotY: -0.82, armRX: 0.26, armRY: 1.2, reachRZ: 0.24, armLX: 0.75, armLZ: 0.36 }],
+      [1, {}],
+    ], { fadeIn: 0.05 }),
+    chargeGreat: keyed(0.4, [[0, {}], [1, GREAT_COIL, 'out']], { fadeIn: 0.12 }),
+
+    // ── Anchor hammer ──────────────────────────────────────────────────────
+    hammerSwingL: attack([
+      [0, {}],
+      [0.31, { ...stance(0.5, 0.9), rootY: -0.12, rootRotY: -0.5, chestRotX: 0.04, chestRotY: -1.0, headRotY: 1.1, armRX: 0.06, armRY: -1.3, reachRZ: -0.18, toolRZ: 1.5, armLX: -0.7, armLY: 0.4, reachLZ: 0.14, scaleY: 0.97 }, 'out'],
+      [0.4, { ...stance(1.1), rootY: -0.08, rootZ: 0.12, rootRotX: 0.14, rootRotZ: 0.06, chestRotY: 0.1, headRotY: -0.06, armRX: -0.2, armRY: 0, reachRZ: 0.34, toolZ: 0.16, toolRZ: 1.5, armLX: 0.1, scaleZ: 1.06 }, 'in'],
+      // The weight pulls the body after it.
+      [0.55, { ...stance(1), rootY: -0.06, rootZ: 0.12, rootRotX: 0.08, rootRotY: 0.6, rootRotZ: -0.08, chestRotY: 1.0, headRotY: -0.9, armRX: -0.5, armRY: 1.3, reachRZ: 0.24, toolZ: 0.12, toolRZ: 1.5, armLX: 0.8, armLZ: 0.44 }, 'out'],
+      [0.74, { ...stance(0.9), rootY: -0.1, rootZ: 0.08, rootRotX: 0.1, rootRotY: 0.6, chestRotX: 0.14, chestRotY: 1.04, headRotY: -0.9, armRX: 0.1, armRY: 1.4, reachRZ: 0.16, toolRZ: 1.5, armLX: 0.6, armLZ: 0.36 }],
+      [1, {}],
+    ]),
+    hammerSwingR: attack([
+      [0, { chestRotY: 0.7, armRY: 1 }],
+      [0.29, { ...stance(0.7), rootY: -0.18, rootRotY: 0.5, chestRotX: 0.14, chestRotY: 1.0, headRotY: -0.94, armRX: 0.3, armRY: 1.36, toolRZ: 1.2, armLX: 0.5, armLZ: 0.3 }, 'out'],
+      [0.4, { ...stance(1), rootY: -0.02, rootZ: 0.12, rootRotX: 0.1, chestRotY: 0, headRotY: 0.06, armRX: -0.36, armRY: 0, reachRZ: 0.34, toolZ: 0.16, toolRZ: 1.2, armLX: -0.3, scaleZ: 1.06 }, 'in'],
+      [0.55, { ...stance(0.8), rootY: 0.04, rootZ: 0.06, rootRotX: -0.06, rootRotY: -0.5, rootRotZ: 0.08, chestRotX: -0.16, chestRotY: -0.95, headRotY: 0.96, armRX: -1.3, armRY: -1.2, reachRZ: 0.06, toolZ: 0.1, toolRZ: 1.2, armLX: -0.6, armLY: 0.24 }, 'out'],
+      [0.74, { ...stance(0.7), rootY: -0.04, rootRotY: -0.44, chestRotX: -0.12, chestRotY: -0.95, headRotY: 0.96, armRX: -1.1, armRY: -1.4, toolRZ: 1.2, armLX: -0.5, armLY: 0.24 }],
+      [1, {}],
+    ]),
+    hammerSlam: attack([
+      [0, {}],
+      [0.32, { ...HAMMER_COIL, rootY: 0.3, rootRotX: -0.24, legLX: -0.7, legRX: -0.4, legOffLZ: 0.1, legOffRZ: -0.1, legLiftL: 0.2, legLiftR: 0.14, scaleY: 1.07 }, 'out'],
+      [0.4, { ...stance(1.2), rootY: -0.26, rootZ: 0.14, rootRotX: 0.34, chestRotX: 0.46, chestRotY: 0.18, headRotX: -0.44, armRX: -0.48, armRY: 0.2, reachRZ: 0.28, toolZ: 0.1, armLX: 0.4, armLZ: 0.4, scaleY: 0.86, scaleX: 1.08, scaleZ: 1.07 }, 'in'],
+      [0.47, { ...stance(1.25), rootY: -0.18, rootZ: 0.14, rootRotX: 0.3, chestRotX: 0.4, chestRotY: 0.18, headRotX: -0.38, armRX: -0.52, armRY: 0.2, reachRZ: 0.26, toolZ: 0.08, armLX: 0.4, armLZ: 0.4, scaleY: 0.98 }, 'out'],
+      [0.76, { ...stance(1.15), rootY: -0.19, rootZ: 0.12, rootRotX: 0.28, chestRotX: 0.4, chestRotY: 0.16, headRotX: -0.36, armRX: -0.5, armRY: 0.18, reachRZ: 0.22, armLX: 0.34, armLZ: 0.34 }],
+      [1, {}],
+    ]),
+    hammerRush: attack([
+      [0, {}],
+      [0.28, { ...stance(0.8), rootY: -0.18, rootRotX: 0.22, rootRotY: -0.3, chestRotY: -0.95, headRotX: -0.16, headRotY: 1.0, armRX: 0.5, armRY: -1.3, reachRZ: -0.2, toolRZ: 0.7, armLX: -0.8, armLY: 0.3 }, 'out'],
+      [0.4, { ...stance(1.1), rootY: 0.04, rootZ: 0.18, rootRotX: 0.08, chestRotX: -0.06, chestRotY: 0.24, headRotY: -0.2, armRX: -0.5, armRY: -0.06, reachRZ: 0.4, reachRY: 0.1, toolZ: 0.16, toolRZ: 0.7, armLX: 0.4, scaleZ: 1.08 }, 'in'],
+      [0.56, { rootY: 0.24, rootZ: 0.14, rootRotX: -0.16, rootRotY: 0.3, chestRotX: -0.26, chestRotY: 0.8, headRotY: -0.8, armRX: -2.0, armRY: 0.6, reachRY: 0.22, toolRZ: 0.7, armLX: 0.8, armLZ: 0.4, legLX: -0.6, legLiftL: 0.16, legRX: 0.4, scaleY: 1.05 }, 'out'],
+      [0.76, { ...stance(0.9), rootY: -0.12, rootRotX: 0.12, chestRotX: 0.2, chestRotY: 0.4, armRX: -0.6, armRY: 0.4, armLX: 0.2 }],
+      [1, {}],
+    ]),
+    hammerQuake: attack([
+      [0, HAMMER_COIL],
+      [0.24, { ...HAMMER_COIL, rootY: 0.36, rootRotX: -0.28, legLX: -0.8, legRX: -0.6, legOffLZ: 0.1, legOffRZ: -0.06, legLiftL: 0.24, legLiftR: 0.2, scaleY: 1.08 }, 'out'],
+      [0.4, { ...stance(1.35), rootY: -0.3, rootZ: 0.18, rootRotX: 0.38, chestRotX: 0.5, chestRotY: 0.18, headRotX: -0.5, armRX: -0.52, armRY: 0.2, reachRZ: 0.32, toolZ: 0.14, armLX: 0.6, armLZ: 0.6, scaleY: 0.82, scaleX: 1.1, scaleZ: 1.08 }, 'in'],
+      [0.48, { ...stance(1.35), rootY: -0.2, rootZ: 0.18, rootRotX: 0.34, chestRotX: 0.44, chestRotY: 0.18, headRotX: -0.42, armRX: -0.56, armRY: 0.2, reachRZ: 0.3, toolZ: 0.12, armLX: 0.6, armLZ: 0.6, scaleY: 0.98 }, 'out'],
+      [0.8, { ...stance(1.2), rootY: -0.2, rootZ: 0.14, rootRotX: 0.3, chestRotX: 0.42, chestRotY: 0.16, headRotX: -0.38, armRX: -0.5, armRY: 0.18, reachRZ: 0.24, armLX: 0.44, armLZ: 0.44 }],
+      [1, {}],
+    ], { fadeIn: 0.05 }),
+    chargeHammer: keyed(0.46, [[0, {}], [1, HAMMER_COIL, 'out']], { fadeIn: 0.14 }),
 
     // ── Shared heavy moves ─────────────────────────────────────────────────
     chargeHold: keyed(0.34, [[0, {}], [1, COIL, 'out']], { fadeIn: 0.1 }),

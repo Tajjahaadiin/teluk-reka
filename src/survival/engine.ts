@@ -1,5 +1,6 @@
+import { OUT_OF_REACH, TIDE_HEIGHT, TIDE_SPEED, TIDE_WIDTH, abyssSkill, type SkillStage } from './abyssSkills.ts'
 import { arenaHeight, arenaWalkable, clampToArena } from './arena.ts'
-import { BOSS_ROSTER, getBossConfig } from './bosses.ts'
+import { BOSS_ROSTER, furthestMap, getBossConfig, prizeOpen } from './bosses.ts'
 import {
   computeCosmeticBuffTotals,
   getCosmeticById,
@@ -109,7 +110,15 @@ function bossProjectileShape(id: BossId): ProjectileShape {
     case 'rage_gurtorg':
       return 'spear'
     case 'rage_koiorg':
+    case 'uborg':
       return 'bolt'
+    case 'hiorg':
+      return 'blade'
+    case 'lentorg':
+    case 'nagorg':
+      return 'orb'
+    case 'kudorg':
+      return 'spear'
   }
 }
 
@@ -245,6 +254,8 @@ export function createCombatEngine(options?: {
   let perfectDodgeUsed = false
   let hurtInvulnTimer = 0
   let staminaHold = 0
+  /** The pearl of the dragon brings the hero back once in every duel. */
+  let revived = false
 
   const state: CombatState = {
     mapIndex: initialMap,
@@ -308,7 +319,7 @@ export function createCombatEngine(options?: {
   }
 
   function isCosmeticUnlocked(mapIndex: number): boolean {
-    return state.clearedMaps.includes(mapIndex) || state.unlockedMaps >= BOSS_ROSTER.length
+    return prizeOpen(mapIndex, state.clearedMaps, state.unlockedMaps)
   }
 
   function equipCosmetic(id: CosmeticId): boolean {
@@ -390,6 +401,8 @@ export function createCombatEngine(options?: {
         const valid = parsed.clearedMaps
           .filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < BOSS_ROSTER.length)
         state.clearedMaps = Array.from(new Set(valid))
+        // Whoever beat the last overlord before the deep was opened may go on.
+        state.unlockedMaps = Math.max(state.unlockedMaps, furthestMap(state.clearedMaps))
       }
       if (parsed.bestTimes && typeof parsed.bestTimes === 'object') {
         const times: Record<number, number> = {}
@@ -491,6 +504,7 @@ export function createCombatEngine(options?: {
     perfectDodgeUsed = false
     hurtInvulnTimer = 0
     staminaHold = 0
+    revived = false
   }
 
   function resetProgress(): void {
@@ -525,7 +539,7 @@ export function createCombatEngine(options?: {
     }
     state.potions -= 1
     const prev = state.hp
-    state.hp = Math.min(state.maxHp, state.hp + HEAL_AMOUNT)
+    state.hp = Math.min(state.maxHp, state.hp + HEAL_AMOUNT + (hasRelic('lentorg_lamp') ? 20 : 0))
     return [{ type: 'heal', x: playerX, y: playerY, z: playerZ, amount: state.hp - prev }]
   }
 
@@ -675,7 +689,7 @@ export function createCombatEngine(options?: {
     execution = false,
   ): boolean {
     const boss = state.boss
-    if (state.status !== 'fighting' || boss.state === 'dead' || boss.airLift > 2.2) return false
+    if (state.status !== 'fighting' || boss.state === 'dead' || boss.airLift > 2.2 || boss.airLift < OUT_OF_REACH) return false
 
     const crownMult = hasRelic('gurtorg_crown') ? 1.2 : 1
     const rawDmg = damage * crownMult
@@ -774,6 +788,20 @@ export function createCombatEngine(options?: {
     state.shielding = true
   }
 
+  /** The last blow, unless the dragon's pearl catches it. */
+  function fall(px: number, py: number, pz: number, events: CombatEvent[]): void {
+    if (hasRelic('nagorg_pearl') && !revived) {
+      revived = true
+      state.hp = Math.round(state.maxHp * 0.35)
+      hurtInvulnTimer = 1.8
+      events.push({ type: 'revive', x: px, y: py, z: pz })
+      return
+    }
+    state.hp = 0
+    state.status = 'defeat'
+    events.push({ type: 'defeat', mapIndex: state.mapIndex, bossName: state.boss.config.name })
+  }
+
   function damagePlayer(
     damage: number,
     px: number,
@@ -789,6 +817,7 @@ export function createCombatEngine(options?: {
         state.duelStats.perfectDodges += 1
         state.stamina = Math.min(state.maxStamina, state.stamina + 20)
         rechargeBlaster(1)
+        if (hasRelic('uborg_bell')) state.hp = Math.min(state.maxHp, state.hp + 6)
         events.push({ type: 'perfectDodge', x: px, y: py, z: pz })
       }
       return 'dodged'
@@ -835,11 +864,7 @@ export function createCombatEngine(options?: {
       state.hp = Math.max(0, state.hp - reduced)
       state.duelStats.damageTaken += reduced
       events.push({ type: 'shieldBlock', x: px, y: py, z: pz, blocked })
-      if (state.hp <= 0) {
-        state.hp = 0
-        state.status = 'defeat'
-        events.push({ type: 'defeat', mapIndex: state.mapIndex, bossName: state.boss.config.name })
-      }
+      if (state.hp <= 0) fall(px, py, pz, events)
       return 'blocked'
     }
     hurtInvulnTimer = HURT_INVULN_DURATION
@@ -847,15 +872,7 @@ export function createCombatEngine(options?: {
     state.hp = Math.max(0, state.hp - dmg)
     state.duelStats.damageTaken += dmg
     events.push({ type: 'playerHit', x: px, y: py, z: pz, damage: dmg })
-    if (state.hp <= 0) {
-      state.hp = 0
-      state.status = 'defeat'
-      events.push({
-        type: 'defeat',
-        mapIndex: state.mapIndex,
-        bossName: state.boss.config.name,
-      })
-    }
+    if (state.hp <= 0) fall(px, py, pz, events)
     return 'hit'
   }
 
@@ -961,8 +978,12 @@ export function createCombatEngine(options?: {
     const anim: 'punch' | 'attack' | 'combo' =
       stepIdx === 0 ? 'punch' : stepIdx === 1 ? 'attack' : 'combo'
     const profile = kind === 'light' ? null : ATTACK_PROFILES[kind]
+    const relicMult =
+      (kind === 'dash' || kind === 'plunge') && hasRelic('hiorg_tooth') ? 1.3
+      : kind === 'heavy' && hasRelic('kudorg_lance') ? 1.2
+      : 1
     const mult = profile
-      ? profile.damage + (kind === 'heavy' ? charge : 0)
+      ? (profile.damage + (kind === 'heavy' ? charge : 0)) * relicMult
       : stepIdx === 0 ? 1.0 : stepIdx === 1 ? 1.1 : 1.35
     const crit = profile ? kind === 'critical' || charge >= 0.98 : stepIdx === 2
     const reach = weapon.range + (profile?.reach ?? 0) + (kind === 'heavy' ? charge * 0.6 : 0)
@@ -986,6 +1007,17 @@ export function createCombatEngine(options?: {
       range: reach,
       ...(kind === 'light' ? {} : { kind }),
       ...(charge > 0 ? { charge } : {}),
+    })
+
+    // Lanterns that follow the hero can be cut out of the air.
+    state.projectiles = state.projectiles.filter(p => {
+      if (p.behavior !== 'homing' || p.fromPlayer) return true
+      const lx = p.x - px
+      const lz = p.z - pz
+      const away = Math.hypot(lx, lz)
+      if (away > reach + 0.5 || (away > 1.2 && (lx * nx + lz * nz) / away < 0.1)) return true
+      events.push({ type: 'impactBurst', mapLevel: state.mapIndex + 1, x: p.x, y: p.y, z: p.z, color: p.color, radius: 1.3 })
+      return false
     })
 
     const boss = state.boss
@@ -1019,7 +1051,8 @@ export function createCombatEngine(options?: {
       if (hitApplied) {
         rechargeBlaster(2)
         shatterRangedShieldIfActive(events)
-        const stagger = profile ? profile.stagger + (kind === 'heavy' ? charge * 24 : 0) : stepIdx === 2 ? 22 : 10
+        const weight = (weapon.stagger ?? 1) * (kind === 'heavy' ? relicMult : 1)
+        const stagger = weight * (profile ? profile.stagger + (kind === 'heavy' ? charge * 24 : 0) : stepIdx === 2 ? 22 : 10)
         const stop = profile ? profile.hitStop + charge * 0.04 : crit ? 0.05 : 0.025
         hitStop = resolveExecutionOrStagger(wasStaggered, stagger, stop, events)
       }
@@ -1092,6 +1125,28 @@ export function createCombatEngine(options?: {
     }
 
     return { performed: true, hitStop, events }
+  }
+
+  /** What the rulers of the deep may touch while they carry out a skill of their own. */
+  function skillStage(events: CombatEvent[], dt: number, px: number, py: number, pz: number, time: number): SkillStage {
+    const { boss } = state
+    return {
+      boss, cfg: boss.config, events, px, py, pz, dt, time,
+      random: rng,
+      move(x, z, lift = 0) {
+        const [cx, cz] = clampToArena(x, z)
+        boss.x = cx
+        boss.z = cz
+        boss.airLift = lift
+        boss.y = arenaHeight(cx, cz) + boss.config.heightOffset + lift
+      },
+      hurt(damage) {
+        damagePlayer(damage, px, py, pz, events)
+      },
+      shoot(shot) {
+        state.projectiles.push({ id: nextProjectileId++, fromPlayer: false, vx: 0, vy: 0, vz: 0, ...shot })
+      },
+    }
   }
 
   function step(
@@ -1188,6 +1243,14 @@ export function createCombatEngine(options?: {
         const radial = dist > 11 ? 0.55 : dist < 5.5 ? -0.35 : 0.1
         desiredVx = (toPlayerX * radial + perpX * 1.05) * moveSpeed
         desiredVz = (toPlayerZ * radial + perpZ * 1.05) * moveSpeed
+      } else if (cfg.gait) {
+        // Rulers of the deep: circle and dart in, hang back, or pace like a duellist.
+        const near = cfg.gait === 'drift' ? 7 : cfg.gait === 'duel' ? 4.6 : stopDist + 0.6
+        const radial = dist > near + 1.6 ? 0.95 : dist > near ? 0.4 : cfg.gait === 'prowl' ? 0 : -0.4
+        const side = Math.sin(state.elapsedTime * (cfg.gait === 'duel' ? 0.9 : 0.6)) >= 0 ? 1 : -1
+        const around = side * (dist > near + 4 ? 0.3 : 0.75)
+        desiredVx = (toPlayerX * radial + perpX * around) * moveSpeed
+        desiredVz = (toPlayerZ * radial + perpZ * around) * moveSpeed
       } else if (cfg.id === 'badorg' || cfg.id === 'koiorg') {
         // Agile swimmer/flanker: weaves laterally while closing in
         const weave = Math.sin(state.elapsedTime * (cfg.id === 'koiorg' ? 4.8 : 3.2)) * 0.65
@@ -1216,7 +1279,7 @@ export function createCombatEngine(options?: {
       }
       const antiKiteTriggered = kiteTimer >= 2.2
       const triggerRange =
-        cfg.id === 'storg' || cfg.id === 'mantorg'
+        cfg.id === 'storg' || cfg.id === 'mantorg' || cfg.gait === 'drift'
           ? 16
           : Math.max(cfg.slamRadius + 1.2, cfg.radius + 3.4)
       const closeEnough = dist <= triggerRange && boss.stateTimer <= 1.55
@@ -1226,7 +1289,8 @@ export function createCombatEngine(options?: {
         if (antiKiteTriggered) {
           kiteTimer = 0
           kind =
-            cfg.id === 'mantorg'
+            cfg.pursuit ? cfg.pursuit
+            : cfg.id === 'mantorg'
               ? 'divebomb'
               : cfg.id === 'koiorg'
                 ? 'blitz'
@@ -1259,8 +1323,10 @@ export function createCombatEngine(options?: {
         boss.targetX = px
         boss.targetZ = pz
         const isUnique = kind === cfg.uniqueSkill.id
+        const abyss = abyssSkill(kind)
         boss.telegraphDuration =
-          kind === 'dash'
+          abyss ? abyss.windup(boss)
+          : kind === 'dash'
             ? (boss.phase === 2 ? 0.52 : 0.68)
             : kind === 'slam'
               ? (boss.phase === 2 ? 0.68 : 0.85)
@@ -1277,6 +1343,7 @@ export function createCombatEngine(options?: {
         boss.telegraphProgress = 0
         boss.state = 'telegraph'
         const teleRot = Math.atan2(boss.attackDirX, boss.attackDirZ)
+        abyss?.warn(skillStage(events, dt, px, py, pz, 0))
         if (kind === 'vortex' || kind === 'maelstrom_orbit') {
           events.push({ type: 'telegraph', shape: kind === 'maelstrom_orbit' ? 'donut_ring' : 'circle', x: boss.x, z: boss.z, radius: cfg.uniqueSkill.radius, duration: boss.telegraphDuration, color: cfg.uniqueSkill.color, shaderKind: 'swirl' })
         } else if (kind === 'blitz' || kind === 'thunder_iaijutsu') {
@@ -1331,8 +1398,10 @@ export function createCombatEngine(options?: {
         boss.spinSpeed = 12 * boss.telegraphProgress
         boss.yaw += boss.spinSpeed * dt
       } else {
+        const abyss = abyssSkill(boss.attackKind)
+        abyss?.gather?.(skillStage(events, dt, px, py, pz, 0), boss.telegraphProgress)
         const targetYaw =
-          boss.attackKind === 'dash'
+          boss.attackKind === 'dash' || abyss
             ? Math.atan2(boss.attackDirX, boss.attackDirZ)
             : dist > 1e-6
               ? Math.atan2(dx, dz)
@@ -1346,7 +1415,8 @@ export function createCombatEngine(options?: {
         boss.subStep = 0
         boss.subTimer = 0
         boss.stateTimer =
-          boss.attackKind === 'dash'
+          abyssSkill(boss.attackKind)?.length(boss) ??
+          (boss.attackKind === 'dash'
             ? 0.38
             : boss.attackKind === 'blitz'
               ? 1.22
@@ -1374,7 +1444,7 @@ export function createCombatEngine(options?: {
                                     ? 2.05
                                     : boss.attackKind === 'abyssal_blink_slam'
                                       ? 2.35
-                                      : 0.36
+                                      : 0.36)
       }
     } else if (boss.state === 'execute') {
       boss.stateTimer -= dt
@@ -1414,7 +1484,10 @@ export function createCombatEngine(options?: {
         }
       }
 
-      if (boss.attackKind === 'dash') {
+      const abyss = abyssSkill(boss.attackKind)
+      if (abyss) {
+        abyss.act(skillStage(events, dt, px, py, pz, abyss.length(boss) - boss.stateTimer))
+      } else if (boss.attackKind === 'dash') {
         const dashSpeed = cfg.speed * 3.1
         const dashLerp = Math.min(1, 14 * dt)
         boss.vx += (boss.attackDirX * dashSpeed - boss.vx) * dashLerp
@@ -1920,10 +1993,41 @@ export function createCombatEngine(options?: {
           continue
         }
 
+        if (p.behavior === 'sky_bolt') {
+          p.detonateAt = (p.detonateAt ?? 0) - dt
+          if (p.detonateAt > 0) {
+            remaining.push(p)
+            continue
+          }
+          events.push({ type: 'skyBolt', x: p.x, y: p.y, z: p.z, radius: p.radius, color: p.color })
+          if (Math.hypot(px - p.x, pz - p.z) <= p.radius) damagePlayer(p.damage, px, py, pz, events)
+          continue
+        }
+        if (p.behavior === 'tide_ring') {
+          p.radius += TIDE_SPEED * dt
+          p.life -= dt
+          if (p.life <= 0) continue
+          const gap = Math.abs(Math.hypot(px - p.x, pz - p.z) - p.radius)
+          if (!p.spent && gap <= TIDE_WIDTH && py - arenaHeight(px, pz) <= TIDE_HEIGHT) {
+            p.spent = damagePlayer(p.damage, px, py, pz, events, true) !== 'ignored'
+          }
+          remaining.push(p)
+          continue
+        }
+        if (p.behavior === 'homing' && !p.fromPlayer) {
+          // Slow at the turn, so a roll at the last moment shakes it off.
+          const speed = Math.max(5.4, Math.hypot(p.vx, p.vz) - 4 * dt)
+          const turn = dampAngle(Math.atan2(p.vx, p.vz), Math.atan2(px - p.x, pz - p.z), 2.3, dt)
+          p.vx = Math.sin(turn) * speed
+          p.vz = Math.cos(turn) * speed
+          p.y += (py + 0.95 - p.y) * Math.min(1, 2.5 * dt)
+        }
+
         p.x += p.vx * dt
         p.y += p.vy * dt
         p.z += p.vz * dt
         p.life -= dt
+        if (p.behavior === 'breath') p.y = Math.max(p.y, arenaHeight(p.x, p.z) + 0.7)
 
         if (!p.fromPlayer && !arenaWalkable(p.x, p.z)) {
           if (p.behavior === 'prism_split_3') {
@@ -1958,15 +2062,15 @@ export function createCombatEngine(options?: {
         }
 
         if (p.life <= 0) {
-          if (!p.fromPlayer && p.behavior === 'hex_ring_burst') {
-            events.push({ type: 'impactBurst', mapLevel: cfg.mapIndex + 1, x: p.x, y: p.y, z: p.z, color: p.color, radius: 2.5 })
+          if (!p.fromPlayer && (p.behavior === 'hex_ring_burst' || p.behavior === 'homing')) {
+            events.push({ type: 'impactBurst', mapLevel: cfg.mapIndex + 1, x: p.x, y: p.y, z: p.z, color: p.color, radius: p.behavior === 'homing' ? 1.3 : 2.5 })
           }
           chargedProjectileIds.delete(p.id)
           continue
         }
 
         if (p.fromPlayer) {
-          if (boss.state !== 'dead' && Math.hypot(p.x - boss.x, p.z - boss.z) <= p.radius + cfg.radius) {
+          if (boss.state !== 'dead' && boss.airLift > OUT_OF_REACH && Math.hypot(p.x - boss.x, p.z - boss.z) <= p.radius + cfg.radius) {
             const plen = Math.hypot(p.vx, p.vz)
             const isCharged = chargedProjectileIds.delete(p.id)
             if (boss.rangedShield) {
@@ -2043,14 +2147,16 @@ export function createCombatEngine(options?: {
 
   function getPlayerPull(px: number, pz: number): [number, number] {
     const boss = state.boss
-    if (state.status !== 'fighting' || boss.state !== 'telegraph' || boss.attackKind !== 'vortex') {
+    if (state.status !== 'fighting' || boss.state !== 'telegraph' || (boss.attackKind !== 'vortex' && boss.attackKind !== 'maw_devour')) {
       return [0, 0]
     }
     const dx = boss.x - px
     const dz = boss.z - pz
     const d = Math.hypot(dx, dz)
     if (d < 1.8 || d > 12.5) return [0, 0]
-    const strength = 3.2 * (1 - d / 13.5)
+    // The maw only draws in what is in front of it.
+    if (boss.attackKind === 'maw_devour' && (dx * boss.attackDirX + dz * boss.attackDirZ) / d > -0.35) return [0, 0]
+    const strength = (boss.attackKind === 'maw_devour' ? 4.6 : 3.2) * (1 - d / 13.5)
     return [(dx / d) * strength, (dz / d) * strength]
   }
 

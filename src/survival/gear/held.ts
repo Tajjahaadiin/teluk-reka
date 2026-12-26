@@ -5,6 +5,8 @@ import { piece } from './piece.ts'
 /** One weapon in the hand; forward is +Z, the grip sits on the origin. */
 export interface Held {
   readonly root: THREE.Group
+  /** What belongs in the other hand. */
+  readonly other?: THREE.Group
   /** Colour of the light it leaves behind. */
   readonly color: THREE.Color
   /** `heat` is 1 at rest and climbs while a blow is charged or struck. */

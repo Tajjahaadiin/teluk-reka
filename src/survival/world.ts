@@ -2,11 +2,16 @@ import * as THREE from 'three'
 import { createBadorg } from '../character/badorg.ts'
 import { createGurtorg } from '../character/gurtorg.ts'
 import { createKeporg } from '../character/keporg.ts'
+import { createHiorg } from '../character/hiorg.ts'
 import { createKoiorg } from '../character/koiorg.ts'
+import { createKudorg } from '../character/kudorg.ts'
+import { createLentorg } from '../character/lentorg.ts'
 import { createMantorg } from '../character/mantorg.ts'
+import { createNagorg } from '../character/nagorg.ts'
 import { createPenyorg } from '../character/penyorg.ts'
 import { createRageBoss } from '../character/Ragebosses.ts'
 import { createStorg } from '../character/storg.ts'
+import { createUborg } from '../character/uborg.ts'
 import { createBodyLook } from './effects/body.ts'
 import type { BossConfig, BossId, BossState } from './types.ts'
 
@@ -24,7 +29,10 @@ export interface BossWorld {
 
 interface BossRig {
   root: THREE.Group
-  pose(mode: string, time: number): void
+  /** Bodies from the deep read the duel themselves. */
+  pose(mode: string, time: number, boss?: BossState): void
+  /** Bends, leans and rears by itself: only placed, turned and shaken from here. */
+  readonly lively?: boolean
   setRageIntensity?(intensity: number): void
 }
 
@@ -58,6 +66,11 @@ const BOSS_FACTORIES: Record<BossId, () => BossRig> = {
   rage_penyorg: () => wrapRageBoss('rage_penyorg'),
   rage_mantorg: () => wrapRageBoss('rage_mantorg'),
   rage_gurtorg: () => wrapRageBoss('rage_gurtorg'),
+  hiorg: createHiorg,
+  uborg: createUborg,
+  lentorg: createLentorg,
+  kudorg: createKudorg,
+  nagorg: createNagorg,
 }
 
 function disposeObjectTree(node: THREE.Object3D) {
@@ -250,7 +263,7 @@ export function createBossWorld(): BossWorld {
     if (activeRig) {
       activeRig.setRageIntensity?.(boss.phase === 2 ? 1.0 : 0.35)
       const mode = resolvePoseMode(boss)
-      activeRig.pose(mode, time)
+      activeRig.pose(mode, time, boss)
 
       const hitPop = boss.hitFlash > 0 ? 1 + Math.min(0.05, boss.hitFlash * 0.24) : 1
       const enragePop = boss.enrageFlash > 0 ? 1 + Math.sin(boss.enrageFlash * Math.PI * 4) * 0.06 : 1
@@ -261,7 +274,7 @@ export function createBossWorld(): BossWorld {
       const jump = Math.hypot(jumpX, jumpZ)
       if (hasPrevPose && dt > 0) {
         const struck = boss.hitFlash > prevFlash && jump < 3
-        if (jump > 3.2 && boss.airLift <= 0) {
+        if (jump > 3.2 && boss.airLift <= 0 && !boss.config.isAbyss) {
           // It vanished and comes back in another place.
           arrive = 1
           lag.set(0, 0, 0)
@@ -293,7 +306,8 @@ export function createBossWorld(): BossWorld {
         look.rimColor.setHex(0xffc24a)
         look.flash = Math.max(look.flash, Math.max(0, 1 - deathTime * 2.4))
         bossPivot.position.set(place.x, place.y + smoothBob * (1 - fall) - fall * 0.4, place.z)
-        bossPivot.rotation.set(smoothPitch + (0.42 - smoothPitch) * fall, boss.yaw, smoothRoll + (0.2 - smoothRoll) * fall)
+        if (activeRig.lively) bossPivot.rotation.set(0, boss.yaw, 0)
+        else bossPivot.rotation.set(smoothPitch + (0.42 - smoothPitch) * fall, boss.yaw, smoothRoll + (0.2 - smoothRoll) * fall)
         activeRig.root.scale.setScalar(boss.config.scale)
         bossPivot.visible = gone < 1
         for (const { object } of glows) object.visible = false
@@ -525,6 +539,11 @@ export function createBossWorld(): BossWorld {
           targetSY = 1 + Math.sin(time * 7) * 0.06
           targetSX = 1 - Math.sin(time * 7) * 0.04
           targetSZ = 1 - Math.sin(time * 7) * 0.04
+        }
+
+        if (activeRig.lively) {
+          targetPitch = targetRoll = hoverBob = 0
+          targetSX = targetSY = targetSZ = 1
         }
 
         smoothPitch = THREE.MathUtils.damp(smoothPitch, targetPitch, 12, safeStep)

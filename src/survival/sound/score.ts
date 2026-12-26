@@ -90,6 +90,61 @@ const HARMONIES: readonly Harmony[] = [
       [64, 12, 61], [76, 4, 58], [80, 8, 57], [88, 8, 62], [96, 8, 63], [104, 8, 67], [112, 8, 64], [120, 8, 61],
     ],
   },
+  // The hunter: two notes next to each other that come closer and closer.
+  {
+    chords: [
+      [38, 50, 53, 57], [38, 50, 53, 57], [39, 51, 55, 58], [38, 50, 53, 57],
+      [31, 50, 55, 58], [32, 51, 56, 60], [33, 52, 55, 58], [33, 49, 52, 57],
+    ],
+    line: [
+      [0, 6, 50], [6, 2, 51], [8, 8, 50], [16, 6, 53], [22, 2, 51], [24, 8, 50], [32, 12, 55], [44, 4, 58], [48, 16, 57],
+      [64, 6, 58], [70, 2, 57], [72, 8, 55], [80, 6, 60], [86, 2, 58], [88, 8, 56], [96, 12, 58], [108, 4, 55], [112, 8, 57], [120, 8, 61],
+    ],
+  },
+  // The storm: chords that have no business following each other, like flashes in the dark.
+  {
+    chords: [
+      [38, 57, 62, 65], [34, 58, 61, 65], [42, 57, 61, 66], [38, 57, 62, 65],
+      [31, 58, 62, 67], [39, 58, 63, 67], [33, 55, 61, 64], [33, 57, 61, 64],
+    ],
+    line: [
+      [0, 12, 69], [12, 4, 65], [16, 12, 70], [28, 4, 65], [32, 12, 69], [44, 4, 66], [48, 16, 65],
+      [64, 8, 70], [72, 8, 74], [80, 12, 75], [92, 4, 70], [96, 8, 73], [104, 8, 70], [112, 16, 69],
+    ],
+  },
+  // The lantern: a lullaby, sung by something that is not a mother.
+  {
+    chords: [
+      [38, 53, 57, 62], [38, 55, 58, 62], [38, 53, 57, 62], [37, 55, 57, 64],
+      [34, 53, 58, 62], [41, 53, 57, 60], [39, 55, 58, 63], [33, 52, 57, 61],
+    ],
+    line: [
+      [0, 8, 62], [8, 4, 65], [12, 4, 64], [16, 12, 62], [28, 4, 58], [32, 8, 57], [40, 4, 62], [44, 4, 65], [48, 16, 64],
+      [64, 8, 65], [72, 4, 62], [76, 4, 58], [80, 16, 60], [96, 8, 63], [104, 8, 58], [112, 8, 57], [120, 8, 61],
+    ],
+  },
+  // The knight: a proud call that never quite reaches the major.
+  {
+    chords: [
+      [38, 50, 57, 62], [36, 52, 55, 60], [34, 53, 58, 62], [36, 55, 60, 64],
+      [31, 55, 58, 62], [41, 53, 57, 62], [39, 55, 58, 63], [33, 52, 57, 61],
+    ],
+    line: [
+      [0, 6, 50], [6, 2, 53], [8, 8, 57], [16, 6, 55], [22, 2, 52], [24, 8, 48], [32, 6, 53], [38, 2, 55], [40, 8, 58], [48, 12, 60], [60, 4, 57],
+      [64, 6, 58], [70, 2, 57], [72, 8, 55], [80, 8, 57], [88, 8, 53], [96, 6, 55], [102, 2, 53], [104, 8, 51], [112, 8, 52], [120, 8, 61],
+    ],
+  },
+  // The ocean: the hymn of the shore again, grown wide and terrible.
+  {
+    chords: [
+      [38, 53, 57, 62], [34, 53, 58, 65], [31, 55, 58, 67], [39, 55, 58, 67],
+      [41, 57, 60, 65], [36, 55, 60, 64], [32, 56, 60, 63], [33, 57, 61, 64],
+    ],
+    line: [
+      [0, 12, 62], [12, 4, 64], [16, 8, 65], [24, 8, 70], [32, 12, 69], [44, 4, 67], [48, 16, 67],
+      [64, 8, 69], [72, 8, 72], [80, 12, 72], [92, 4, 67], [96, 8, 68], [104, 8, 72], [112, 8, 73], [120, 8, 69],
+    ],
+  },
 ]
 
 /** Rest between the notes of a pulse. */
@@ -126,6 +181,22 @@ const GAITS = {
     wildDrum: [1, 0, 0, 0, 0.7, 0, 0.6, 0, 1, 0, 0, 0.6, 0.7, 0, 0.8, 0],
     iron: [0, 0, 0, 0, 0.8, 0, 0, 0, 0, 0, 0, 0, 0.8, 0, 0, 0],
   },
+  // Steps in the sand that hurry whenever nobody listens.
+  hunt: {
+    calm: [0, 1, _, _, 0, 1, _, _, 0, 1, _, 0, 1, _, 0, 1],
+    wild: [0, 1, 0, 1, 0, 1, 0, 2, 0, 1, 0, 1, 0, 2, 3, 2],
+    drum: [1, 0.4, 0, 0, 0, 0, 0, 0, 0.75, 0.4, 0, 0, 0, 0, 0, 0],
+    wildDrum: [1, 0.5, 0, 0, 0.7, 0.45, 0, 0, 1, 0.5, 0, 0.6, 0, 0.6, 0.7, 0.8],
+    iron: [0, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0, 0.7],
+  },
+  // Three, three, two: a knight in the saddle.
+  ride: {
+    calm: [0, _, 1, 0, _, 2, 0, 1, 0, _, 1, 0, _, 2, 1, 2],
+    wild: [0, 1, 2, 0, 1, 2, 0, 3, 0, 1, 2, 0, 2, 3, 2, 1],
+    drum: [1, 0, 0, 0.6, 0, 0, 0.7, 0, 0.9, 0, 0, 0.6, 0, 0, 0.5, 0],
+    wildDrum: [1, 0, 0.4, 0.8, 0, 0.4, 0.9, 0.4, 1, 0, 0.4, 0.8, 0, 0.5, 0.8, 0.6],
+    iron: [0.6, 0, 0, 0, 0, 0, 0.45, 0, 0, 0, 0, 0.5, 0, 0, 0.6, 0],
+  },
 } satisfies Record<string, Gait>
 
 interface Score {
@@ -136,6 +207,8 @@ interface Score {
   readonly tempo: number
   readonly gait: keyof typeof GAITS
   readonly lead: 'horns' | 'strings' | 'choir'
+  /** A harp glitters above it, like light in deep water. */
+  readonly glitter?: boolean
 }
 
 /** The seven rulers; their overclocked shadows play the same music, lower and faster. */
@@ -147,6 +220,14 @@ const SCORES: readonly Score[] = [
   { harmony: 2, key: -4, tempo: 70, gait: 'giant', lead: 'choir' },
   { harmony: 1, key: -3, tempo: 100, gait: 'chase', lead: 'strings' },
   { harmony: 3, key: 0, tempo: 78, gait: 'giant', lead: 'choir' },
+]
+/** The five rulers of the deep, who cast no shadow. */
+const DEEP_SCORES: readonly Score[] = [
+  { harmony: 4, key: 1, tempo: 92, gait: 'hunt', lead: 'horns' },
+  { harmony: 5, key: -1, tempo: 104, gait: 'chase', lead: 'strings', glitter: true },
+  { harmony: 6, key: -3, tempo: 68, gait: 'giant', lead: 'choir', glitter: true },
+  { harmony: 7, key: 2, tempo: 106, gait: 'ride', lead: 'horns' },
+  { harmony: 8, key: -2, tempo: 88, gait: 'march', lead: 'choir' },
 ]
 const RAGE_TEMPO = 1.12
 const WILD_TEMPO = 1.14
@@ -178,6 +259,8 @@ const near = (midi: number, low: number) => low + ((((midi - low) % 12) + 12) % 
 
 function scoreOf(map: number) {
   const index = Math.max(0, Math.trunc(map) || 0)
+  const deep = index - SCORES.length * 2
+  if (deep >= 0) return { ...DEEP_SCORES[deep % DEEP_SCORES.length], rage: false }
   const score = SCORES[index % SCORES.length]
   const rage = index >= SCORES.length
   return { ...score, rage, key: score.key - (rage ? 1 : 0), tempo: score.tempo * (rage ? RAGE_TEMPO : 1) }
@@ -185,7 +268,7 @@ function scoreOf(map: number) {
 
 /** The fight itself. */
 export function duelPiece(map: number, phase: 1 | 2): Piece {
-  const { harmony, key, tempo, gait, lead, rage } = scoreOf(map)
+  const { harmony, key, tempo, gait, lead, glitter, rage } = scoreOf(map)
   const { chords, line } = HARMONIES[harmony]
   const wild = phase === 2
   const { calm, wild: rush, drum, wildDrum, iron } = GAITS[gait]
@@ -231,6 +314,13 @@ export function duelPiece(map: number, phase: 1 | 2): Piece {
           if (lead !== 'horns') cues.push({ on: 'horns', midi: near(midi + key, 46), for: length, loud: force.lead * 0.36, pan: 0.25, bright: 1300, rise: 0.06, fall: 0.3 })
           if (wild) cues.push({ on: 'horns', midi: near(midi + key, 38), for: length, loud: force.lead * 0.42, pan: 0.2, bright: 1500, rise: 0.04, fall: 0.25 })
         }
+      }
+
+      // Up through the chord and down again, one octave above everything else.
+      if (glitter && force.lead + force.high > 0 && at % 2 === 0) {
+        const place = [1, 2, 3, 4, 3, 2, 4, 3][(at / 2 + bar * 3) % 8]
+        const midi = near(place === 4 ? chord[1] + 12 : chord[place], 56 + place * 3)
+        cues.push({ on: 'harp', midi, loud: (wild ? 0.5 : 0.42) - 0.08 * (at % 4 ? 1 : 0), pan: -0.5 + place * 0.25, late: 0.04 })
       }
 
       const voice = pulse[at]

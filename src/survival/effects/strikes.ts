@@ -7,11 +7,13 @@ const VERTEX = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vRay;
+varying float vHigh;
 void main() {
   vUv = uv;
   vec4 at = modelMatrix * vec4(position, 1.);
   vN = normalize(mat3(modelMatrix) * normal);
   vRay = at.xyz - cameraPosition;
+  vHigh = at.y;
   gl_Position = projectionMatrix * viewMatrix * at;
 }`
 
@@ -19,6 +21,8 @@ const FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vN;
 varying vec3 vRay;
+varying float vHigh;
+uniform float uFloor;
 uniform sampler2D uNoise;
 uniform vec3 uColor;
 uniform vec4 uState; // share of life, power, seed, seconds
@@ -71,7 +75,8 @@ void main() {
     float edge = exp(-pow((across - .93) * 22., 2.)) * taper;
     float torn = smoothstep(t * .8, t * .8 + .4, n * .8 + m * .35);
     color = uColor * body * torn * taper * 1.7 + hot * edge * 2.8;
-    color *= pow(late, 1.3);
+    // Where it dips into the ground it fades instead of being cut off.
+    color *= pow(late, 1.3) * smoothstep(uFloor, uFloor + .5, vHigh);
   #else
     // A pillar of light, for blows that decide a duel.
     float across = abs(vUv.x - .5) * 2., up = vUv.y;
@@ -193,6 +198,8 @@ export interface StrikeOptions {
   roll?: number
   /** Length for a pierce, height for a pillar or ring. */
   stretch?: number
+  /** Height of the ground below it. */
+  floor?: number
   vx?: number
   vy?: number
   vz?: number
@@ -205,7 +212,7 @@ export interface Strikes {
   clear(): void
 }
 
-const POOL: Record<StrikeKind, number> = { pierce: 3, ring: 3, dome: 3, crescent: 4, pillar: 3 }
+const POOL: Record<StrikeKind, number> = { pierce: 4, ring: 3, dome: 3, crescent: 6, pillar: 3 }
 
 export function createStrikes(noise: THREE.Texture): Strikes {
   const root = new THREE.Group()
@@ -219,6 +226,7 @@ export function createStrikes(noise: THREE.Texture): Strikes {
           uNoise: { value: noise },
           uColor: { value: new THREE.Color() },
           uState: { value: new THREE.Vector4() },
+          uFloor: { value: -1e3 },
         },
         defines: { KIND: KINDS[kind] },
         vertexShader: VERTEX,
@@ -263,6 +271,7 @@ export function createStrikes(noise: THREE.Texture): Strikes {
     mesh.position.set(options.x, options.y, options.z)
     mesh.rotation.set(options.pitch ?? 0, options.yaw ?? 0, options.roll ?? 0)
     mesh.material.uniforms.uColor.value.set(options.color)
+    mesh.material.uniforms.uFloor.value = options.floor ?? -1e3
     mesh.material.uniforms.uState.value.set(0, slot.power, Math.random(), 0)
     mesh.visible = true
   }

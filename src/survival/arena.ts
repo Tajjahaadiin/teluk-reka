@@ -15,6 +15,11 @@ export const MAP_ARENA_THEMES: readonly MapArenaTheme[] = [
   { mapLevel: 12, skyTop: 0x09211e, skyHorizon: 0x184c45, fogColor: 0x184c45, seaColor: 0x0c3d36, ringEmissive: 0x25ff96, torchColor: 0x25ff96, ambientParticleMode: 'steam' },
   { mapLevel: 13, skyTop: 0x060e1c, skyHorizon: 0x132642, fogColor: 0x132642, seaColor: 0x0a1c34, ringEmissive: 0x2ee6ff, torchColor: 0x2ee6ff, ambientParticleMode: 'mist' },
   { mapLevel: 14, skyTop: 0x14040c, skyHorizon: 0x330d20, fogColor: 0x330d20, seaColor: 0x2b0a18, ringEmissive: 0xff224b, torchColor: 0xff224b, ambientParticleMode: 'embers' },
+  { mapLevel: 15, skyTop: 0x0d4a66, skyHorizon: 0x5fa9b0, fogColor: 0x5fa9b0, seaColor: 0x0d5566, ringEmissive: 0x4fc3e8, torchColor: 0x7ce4ff, ambientParticleMode: 'spray' },
+  { mapLevel: 16, skyTop: 0x150a30, skyHorizon: 0x4a2a6a, fogColor: 0x4a2a6a, seaColor: 0x1a1440, ringEmissive: 0xff8fd0, torchColor: 0xff8fd0, ambientParticleMode: 'prism_up' },
+  { mapLevel: 17, skyTop: 0x04080a, skyHorizon: 0x1d2826, fogColor: 0x1d2826, seaColor: 0x081416, ringEmissive: 0xffb04a, torchColor: 0xffb04a, ambientParticleMode: 'mist' },
+  { mapLevel: 18, skyTop: 0x2a1030, skyHorizon: 0xb05a50, fogColor: 0xb05a50, seaColor: 0x12424a, ringEmissive: 0xff7a5c, torchColor: 0xff8a5c, ambientParticleMode: 'gold_petals' },
+  { mapLevel: 19, skyTop: 0x020c12, skyHorizon: 0x0e4a4c, fogColor: 0x0e4a4c, seaColor: 0x052a30, ringEmissive: 0x35e0c0, torchColor: 0x46ffd8, ambientParticleMode: 'prism_up' },
 ]
 
 export const ARENA_RADIUS = 21.5

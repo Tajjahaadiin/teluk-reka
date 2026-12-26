@@ -621,6 +621,143 @@ export const RECIPES = {
     },
   },
 
+  // --- The rulers of the deep -----------------------------------------------------------
+
+  /** A body that breaks out of the sand and throws half the beach into the air. */
+  blastSand: {
+    for: 2.1, level: -12.5, echo: 0.32, takes: 2,
+    make(out, random) {
+      thump(out, { from: 118, to: 34, bend: 0.08, fall: 0.9, gain: 2.5, drive: 3 })
+      air(out, random, { for: 1, gain: 1.5, shape: dying(5, 0.03), pitch: arch(420, 1900, 300, 0.14), q: 0.45, flutter: 0.6 })
+      air(out, random, { at: 0.16, for: 1.8, gain: 0.55, shape: dying(3.8, 0.12), pitch: glide(5200, 2100), q: 0.6, flutter: 0.75 })
+      debris(out, random, 0.12, 1.6, 0.9)
+    },
+  },
+  /** A wet, charged slap that keeps on crawling over the stone. */
+  blastSting: {
+    for: 1.8, level: -13.5, echo: 0.38, takes: 2,
+    make(out, random) {
+      thump(out, { from: 170, to: 44, bend: 0.05, fall: 0.6, gain: 2, drive: 2.6 })
+      zap(out, { for: 1.2, gain: 0.42, shape: dying(4.4, 0.02), pitch: glide(about(random, 880, 0.08), 196, 0.6), ratio: 1.26, bend: 3.4 })
+      crumbs(out, random, { for: 1.2, gain: 1, rate: glide(420, 24), hz: [1800, 8800], fall: [0.002, 0.009], dry: 0.8 })
+      ring(out, random, { gain: 0.1, modes: modes(BELL, about(random, 740, 0.03), 1.4, 0.6), beat: 0.005, bloom: 0.02 })
+      drops(out, random, 0.05, 0.9, 0.4, 60)
+    },
+  },
+  /** Deep water that closes over something. */
+  blastMaw: {
+    for: 2.2, level: -12.5, echo: 0.42, takes: 2,
+    make(out, random) {
+      thump(out, { from: 96, to: 27, bend: 0.12, fall: 1.2, gain: 2.5, drive: 3.2 })
+      air(out, random, { for: 1.1, gain: 1.3, shape: dying(5.5), pitch: arch(520, 900, 120, 0.1), q: 0.7, flutter: 0.5 })
+      ring(out, random, { gain: 0.09, modes: modes(BELL, about(random, 294, 0.02), 1.9, 0.6), beat: 0.006, bloom: 0.03 })
+      drops(out, random, 0.12, 1.7, 0.6, 46)
+    },
+  },
+  blastCoral: {
+    for: 1.8, level: -13, echo: 0.34, takes: 2,
+    make(out, random) {
+      crack(out, random, 0, 1.8, 0.014, 1700)
+      thump(out, { from: 140, to: 40, bend: 0.05, fall: 0.6, gain: 2.2, drive: 2.8 })
+      ring(out, random, { gain: 0.22, modes: modes(SHELL, about(random, 620, 0.08), 0.34, 0.5), beat: 0.01 })
+      crumbs(out, random, { at: 0.02, for: 1.2, gain: 0.8, rate: glide(240, 16), hz: [900, 4800], fall: [0.012, 0.07], dry: 0.35 })
+      air(out, random, { for: 0.4, gain: 1, shape: dying(6), pitch: glide(2200, 380), q: 0.6 })
+    },
+  },
+  /** The whole sea falls onto the court. */
+  blastOcean: {
+    for: 3, level: -11.5, echo: 0.44, takes: 2,
+    make(out, random) {
+      thump(out, { from: 92, to: 28, bend: 0.13, fall: 1.5, gain: 2.4, drive: 3.2 })
+      air(out, random, { for: 1.6, gain: 1.5, shape: dying(4.4, 0.03), pitch: arch(520, 1500, 220, 0.12), q: 0.4, flutter: 0.6 })
+      air(out, random, { at: 0.14, for: 2.7, gain: 0.7, shape: dying(3.4, 0.14), pitch: glide(5200, 1900), q: 0.5, flutter: 0.7 })
+      air(out, random, { for: 2.6, gain: 0.8, shape: dying(3.6, 0.06), pitch: glide(170, 58), q: 0.7, pass: 'low', flutter: 0.6 })
+      drops(out, random, 0.3, 2.2, 0.6, 90)
+    },
+  },
+  /** Jaws of steel fall shut. */
+  bite: {
+    for: 1, level: -13.5, echo: 0.3, takes: 3,
+    make(out, random) {
+      air(out, random, { for: 0.09, gain: 0.8, shape: u => u * u, pitch: glide(500, 2400), q: 1 })
+      crack(out, random, 0.085, 2.2, 0.012, 1500)
+      crack(out, random, 0.104, 1.3, 0.008, 3000)
+      thump(out, { at: 0.085, from: 240, to: 60, bend: 0.03, fall: 0.34, gain: 2.3, drive: 3 })
+      ring(out, random, { at: 0.085, gain: 0.26, modes: modes(PLATE, about(random, 520, 0.08), 0.55, 0.5), beat: 0.012 })
+      air(out, random, { at: 0.09, for: 0.3, gain: 0.8, shape: dying(6), pitch: glide(1500, 300), q: 0.8, flutter: 0.5 })
+    },
+  },
+  /** One bolt out of a storm: shorter than thunder, there are many. */
+  bolt: {
+    for: 1.5, level: -13.5, echo: 0.4, takes: 4,
+    make(out, random) {
+      crack(out, random, 0, 2.4, 0.016, about(random, 1900, 0.2))
+      crumbs(out, random, { for: 0.22, gain: 1.3, rate: glide(1000, 180), hz: [900, 6800], fall: [0.002, 0.007], dry: 0.9 })
+      zap(out, { for: 0.2, gain: 0.4, shape: dying(6), pitch: glide(about(random, 2600, 0.15), 170, 0.5), ratio: 0.5, bend: 5 })
+      thump(out, { from: about(random, 150, 0.1), to: 42, bend: 0.05, fall: 0.5, gain: 2, drive: 3 })
+      air(out, random, { at: 0.05, for: 1.35, gain: 0.8, shape: dying(4.4, 0.06), pitch: glide(560, 90), q: 0.6, pass: 'low', flutter: 0.9 })
+    },
+  },
+  /** A wall of water that runs outwards over the stones. */
+  surf: {
+    for: 2.8, level: -15, echo: 0.32, takes: 2,
+    make(out, random) {
+      const swell = bell(0.24, 0.8)
+      air(out, random, { for: 2.7, gain: 1, shape: swell, pitch: arch(360, about(random, 900, 0.1), 300, 0.28), q: 0.5, flutter: 0.6 })
+      air(out, random, { for: 2.7, gain: 0.55, shape: bell(0.34, 0.8), pitch: arch(2600, 4600, 2200, 0.4), q: 0.5, flutter: 0.75 })
+      air(out, random, { for: 2.7, gain: 0.9, shape: swell, pitch: steady(88), q: 0.8, pass: 'low', flutter: 0.4 })
+      drops(out, random, 0.4, 2, 0.4, 70)
+    },
+  },
+  /** Rows of coral that shoot out of the ground, one stem after the other. */
+  coral: {
+    for: 1.7, level: -13, echo: 0.34, takes: 2,
+    make(out, random) {
+      thump(out, { from: 104, to: 36, bend: 0.08, fall: 0.8, gain: 1.8, drive: 3 })
+      for (let n = 0; n < 9; n += 1) {
+        const at = n * 0.034 + between(random, 0, 0.014)
+        const loud = 1 / (1 + n * 0.13)
+        crack(out, random, at, 1.2 * loud, 0.01, between(random, 1300, 2900))
+        ring(out, random, { at, gain: 0.17 * loud, modes: modes(SHELL, 330 * Math.pow(1.13, n) * between(random, 0.95, 1.05), 0.2, 0.5), beat: 0.01 })
+        thump(out, { at, from: 230, to: 90, fall: 0.09, gain: 0.7 * loud, drive: 2 })
+      }
+      debris(out, random, 0.3, 1.2, 0.6)
+    },
+  },
+  /** Small lights that are let go, each with a voice of its own. */
+  lure: {
+    for: 1.1, level: -18, echo: 0.46, takes: 4,
+    make(out, random, take) {
+      const hz = [587, 880, 698, 1047][take]
+      ring(out, random, { gain: 0.4, modes: modes(GLASS, hz, 0.8, 0.8), beat: 0.006, bloom: 0.012 })
+      zap(out, { for: 0.4, gain: 0.2, shape: bell(0.2), pitch: glide(hz / 2, hz, 0.7), ratio: 1.5, bend: 1.2 })
+      air(out, random, { for: 0.4, gain: 0.5, shape: bell(0.18), pitch: glide(900, 2400), q: 1.4, flutter: 0.4 })
+    },
+  },
+  /** The hero's great blade goes through armour. */
+  hitCleave: {
+    for: 0.95, level: -14.5, echo: 0.24, takes: 4,
+    make(out, random) {
+      crack(out, random, 0, 1.8, 0.01, 2700)
+      air(out, random, { for: 0.2, gain: 1.1, shape: dying(6), pitch: glide(about(random, 4300, 0.12), 1200), q: 0.7 })
+      thump(out, { from: about(random, 160, 0.1), to: 44, bend: 0.045, fall: 0.5, gain: 2.2, drive: 2.8 })
+      ring(out, random, { gain: 0.1, modes: modes(PLATE, about(random, 980, 0.06), 0.8, 0.6), beat: 0.006 })
+      air(out, random, { at: 0.02, for: 0.34, gain: 0.9, shape: dying(5, 0.05), pitch: glide(1000, 260), q: 1.1, flutter: 0.7 })
+      crumbs(out, random, { at: 0.015, for: 0.3, gain: 0.5, rate: glide(200, 24), hz: [380, 2400], fall: [0.01, 0.04], dry: 0.5 })
+    },
+  },
+  /** An anchor meets a shell. */
+  hitAnchor: {
+    for: 1.3, level: -13.5, echo: 0.28, takes: 4,
+    make(out, random) {
+      crack(out, random, 0, 1.8, 0.014, 1000)
+      thump(out, { from: about(random, 148, 0.1), to: 38, bend: 0.055, fall: 0.7, gain: 2.6, drive: 3.2 })
+      ring(out, random, { gain: 0.2, modes: modes(PLATE, about(random, 392, 0.05), 1, 0.6), beat: 0.007 })
+      air(out, random, { for: 0.26, gain: 1, shape: dying(6.5), pitch: glide(1100, 240), q: 0.6 })
+      crumbs(out, random, { at: 0.012, for: 0.5, gain: 0.7, rate: glide(170, 14), hz: [300, 2100], fall: [0.012, 0.05], dry: 0.5 })
+    },
+  },
+
   // --- Sounds that go on for as long as something lasts --------------------------------
 
   holding: {
@@ -646,6 +783,17 @@ export const RECIPES = {
       zap(out, { for: 1.7, gain: 0.3, shape: steady(1), pitch: steady(923 / 1.4), ratio: 463 / 923, bend: 1.8 })
       air(out, random, { for: 1.7, gain: 0.6, shape: steady(1), pitch: steady(3200), q: 0.8, flutter: 0.5 })
       air(out, random, { for: 1.7, gain: 0.5, shape: steady(1), pitch: steady(170), q: 0.9, flutter: 0.4 })
+    },
+  },
+
+  /** The dragon's breath: fire that sounds like a waterfall. */
+  breath: {
+    for: 1.9, level: -14, echo: 0.3, loop: 0.35,
+    make(out, random) {
+      air(out, random, { for: 1.9, gain: 1, shape: steady(1), pitch: steady(620), q: 0.4, flutter: 0.75 })
+      air(out, random, { for: 1.9, gain: 0.55, shape: steady(1), pitch: steady(2900), q: 0.5, flutter: 0.6 })
+      air(out, random, { for: 1.9, gain: 1, shape: steady(1), pitch: steady(120), q: 0.8, pass: 'low', flutter: 0.6 })
+      crumbs(out, random, { for: 1.9, gain: 0.45, rate: steady(70), hz: [600, 3200], fall: [0.004, 0.02], dry: 0.7 })
     },
   },
 
