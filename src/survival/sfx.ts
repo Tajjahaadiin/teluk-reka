@@ -56,6 +56,11 @@ export interface SfxController {
 /** What the blows of the seven rulers leave behind; their shadows share it. */
 const BLASTS: readonly SoundName[] = ['blastTide', 'blastBolt', 'blastMagma', 'blastPrism', 'blastReactor', 'blastGale', 'blastVoid']
 const SHRILL = new Set([1, 3, 5])
+/** The territories of the deep begin here; their rulers have sounds of their own. */
+const DEEP = 14
+const DEEP_BLASTS: readonly SoundName[] = ['blastSand', 'blastSting', 'blastMaw', 'blastCoral', 'blastOcean']
+const DEEP_SHRILL = new Set([15, 17])
+const blastOf = (map: number): SoundName => (map >= DEEP ? DEEP_BLASTS[(map - DEEP) % DEEP_BLASTS.length] : BLASTS[map % BLASTS.length])
 /** Special attacks in which the boss turns into a grinding wheel. */
 const WHEELS = new Set<string>(['shell_spin', 'reactor_ricochet'])
 
@@ -76,8 +81,34 @@ const SWINGS: Record<Exclude<WeaponId, 'pulse_blaster'>, Record<AttackKind, read
     plunge: [['dive', 0.8, 2, 0.4]],
     critical: [['thrust', 0.285, 0.82, 1.35]],
   },
+  tide_blades: {
+    light: [['swingSpear', 0.182, 1.42, 0.8], ['swingSpear', 0.182, 1.3, 0.85], ['swingSpear', 0.182, 1.1, 1.15]],
+    dash: [['thrust', 0.285, 1.3, 0.9]],
+    heavy: [['swingSpear', 0.182, 0.9, 1.3]],
+    plunge: [['dive', 0.8, 2.3, 0.35]],
+    critical: [['thrust', 0.285, 1.05, 1.2]],
+  },
+  abyss_sword: {
+    light: [['swingHeavy', 0.265, 0.94, 1.1], ['swingHeavy', 0.265, 0.88, 1.15], ['swingHeavy', 0.265, 0.76, 1.35]],
+    dash: [['swingHeavy', 0.265, 0.82, 1.25]],
+    heavy: [['swingHeavy', 0.265, 0.7, 1.5]],
+    plunge: [['dive', 0.8, 1.7, 0.45]],
+    critical: [['thrust', 0.285, 0.74, 1.4]],
+  },
+  anchor_hammer: {
+    light: [['swingHeavy', 0.265, 0.74, 1.2], ['swingHeavy', 0.265, 0.7, 1.25], ['swingHeavy', 0.265, 0.6, 1.5]],
+    dash: [['swingHeavy', 0.265, 0.68, 1.35]],
+    heavy: [['swingHeavy', 0.265, 0.56, 1.6]],
+    plunge: [['dive', 0.8, 1.5, 0.5]],
+    critical: [['swingHeavy', 0.265, 0.6, 1.5]],
+  },
 }
-const HITS: Record<WeaponId, SoundName> = { fists: 'hitFist', pulse_spear: 'hitSpear', pulse_blaster: 'hitBolt' }
+const HITS: Record<WeaponId, SoundName> = {
+  fists: 'hitFist', pulse_spear: 'hitSpear', pulse_blaster: 'hitBolt', tide_blades: 'hitSpear', abyss_sword: 'hitCleave', anchor_hammer: 'hitAnchor',
+}
+const DRAWS: Record<WeaponId, readonly [speed: number, loud: number]> = {
+  fists: [1.12, 0.75], pulse_spear: [0.94, 1], pulse_blaster: [1.26, 1], tide_blades: [1.4, 0.95], abyss_sword: [0.78, 1.1], anchor_hammer: [0.64, 1.15],
+}
 const STEPS: Record<Ground, SoundName> = { stone: 'stepStone', sand: 'stepSand', water: 'stepWater' }
 
 const MUTED_KEY = 'teluk-reka:muted'
@@ -131,11 +162,14 @@ function createConductor(mixer: Mixer) {
   let holding: Lasting | null = null
   let grinding: Lasting | null = null
   let beam: Lasting | null = null
+  let breath: Lasting | null = null
+  /** Several rows of coral break out at once; one sound is enough. */
+  let sprouted = false
   let sea: Lasting | null = null
   let wind: Lasting | null = null
   let storm: Lasting | null = null
 
-  const ruler = () => (frame?.map ?? 0) % 7
+  const map = () => frame?.map ?? 0
   const { play } = mixer
 
   /** The same sound, but from where it happens. */
@@ -161,7 +195,7 @@ function createConductor(mixer: Mixer) {
   const depth = (size = frame?.size ?? 2.6) => clamp(Math.pow(2.5 / Math.max(1.2, size), 0.55), 0.7, 1.25)
 
   function roar(size: number, loud: number) {
-    fromBoss(SHRILL.has(ruler()) ? 'roarShrill' : 'roarDeep', { loud, speed: depth(size), echo: 1.2 })
+    fromBoss((map() >= DEEP ? DEEP_SHRILL.has(map()) : SHRILL.has(map() % BLASTS.length)) ? 'roarShrill' : 'roarDeep', { loud, speed: depth(size), echo: 1.2 })
   }
 
   function swing({ kind, step, weapon, hitIn }: Extract<SfxEvent, { type: 'swing' }>) {
@@ -191,7 +225,13 @@ function createConductor(mixer: Mixer) {
 
   function wave(radius: number, x: number, z: number) {
     const { boss } = frame!
-    const special = boss.attackKind === boss.config.uniqueSkill.id
+    const special = boss.attackKind === boss.config.uniqueSkill.id || boss.attackKind === 'sting_ring'
+    // The knight's lance cuts the air, it does not strike the ground.
+    if (boss.attackKind === 'lance_waltz') {
+      there('swingHeavy', x, z, { loud: 1.5, speed: 1.12 })
+      there('thrust', x, z, { at: 0.04, loud: 0.9, speed: 1.2 })
+      return
+    }
     // The king of the abyss leaves his place before he strikes.
     if (boss.state === 'telegraph') {
       there('warp', x, z)
@@ -200,7 +240,7 @@ function createConductor(mixer: Mixer) {
     const wheel = WHEELS.has(boss.attackKind) && boss.state === 'execute'
     const size = clamp(radius / 5.2, 0.55, 1.2)
     there('slam', x, z, { loud: wheel ? 0.4 : size * (special ? 0.85 : 1), speed: clamp(Math.pow(5 / radius, 0.4), 0.82, 1.3) * depth() ** 0.5 })
-    if (special) there(BLASTS[ruler()], x, z, { loud: size * (wheel ? 0.35 : 0.8), speed: depth() ** 0.5 })
+    if (special) there(blastOf(map()), x, z, { loud: size * (wheel ? 0.35 : 0.8), speed: depth() ** 0.5 })
   }
 
   function happen(event: SfxEvent) {
@@ -263,7 +303,7 @@ function createConductor(mixer: Mixer) {
         skipWave = true
         break
       case 'draw':
-        play('draw', { speed: event.weapon === 'pulse_spear' ? 0.94 : event.weapon === 'fists' ? 1.12 : 1.26, loud: event.weapon === 'fists' ? 0.75 : 1 })
+        play('draw', { speed: DRAWS[event.weapon][0], loud: DRAWS[event.weapon][1] })
         break
       case 'drink':
         play('drink')
@@ -291,12 +331,26 @@ function createConductor(mixer: Mixer) {
         break
       case 'impactBurst': {
         const size = clamp((event.radius ?? 4) / 4.6, 0.4, 1.15)
-        there(BLASTS[(event.mapLevel - 1) % BLASTS.length], event.x, event.z, { loud: size, speed: size > 0.8 ? 0.94 : 1.15 })
+        there(blastOf(event.mapLevel - 1), event.x, event.z, { loud: size, speed: size > 0.8 ? 0.94 : 1.15 })
         if (size > 0.85) there('slam', event.x, event.z, { loud: 0.8 * size, speed: 0.95 })
         break
       }
       case 'beamSweep':
         if (event.active) beamLeft = 0.12
+        break
+      case 'skyBolt':
+        there('bolt', event.x, event.z, { speed: 0.9 + Math.random() * 0.25 })
+        break
+      case 'spikes':
+        if (sprouted) break
+        sprouted = true
+        fromBoss('coral')
+        break
+      case 'revive':
+        play('mercy')
+        play('grace', { at: 0.12, loud: 1.2 })
+        mixer.daze(620, 0.8)
+        mixer.duck(0.85, 1.8)
         break
       case 'staggerBreak':
         there('stance', event.x, event.z)
@@ -346,6 +400,10 @@ function createConductor(mixer: Mixer) {
         const length = Math.max(0.3, boss.telegraphDuration)
         fromBoss('windup', { speed: 0.8 / length, loud: kind === 'barrage' ? 0.8 : 1 })
         if (kind === 'vortex' || kind === 'maelstrom_orbit') fromBoss('maelstrom', { speed: kind === 'vortex' ? 1.35 : 1.05 })
+        if (kind === 'maw_devour') fromBoss('maelstrom', { speed: 2.4 / length, loud: 1.2 })
+        if (kind === 'sand_ambush') fromBoss('quake', { loud: 0.7, speed: 1.1 })
+        if (kind === 'storm_rain') fromBoss('maelstrom', { speed: 1.5, loud: 0.8 })
+        if (kind === 'tide_call') fromBoss('surf', { loud: 0.7, speed: 1.15 })
         if (kind === 'divebomb') {
           fromBoss('lunge', { loud: 0.55, speed: 1.2 })
           fromBoss('dive', { at: Math.max(0, length + 0.2 - 0.8) })
@@ -368,14 +426,29 @@ function createConductor(mixer: Mixer) {
         else fromBoss('dive', { speed: 1.35 })
       }
       if (kind === 'abyssal_blink_slam' && bossStep === 1) fromBoss('warp')
+      // The odd beats of the hunt lock onto the hero; the breach follows half a second later.
+      if (kind === 'sand_ambush' && bossStep % 2 === 1) fromBoss('lunge', { at: 0.28, speed: 1.1, loud: 1.1 })
+      if (kind === 'jaw_snap' && bossStep % 2 === 1) fromBoss('bite', { loud: bossStep === 5 ? 1.25 : 1, speed: bossStep === 5 ? 0.86 : 1 })
+      if (kind === 'maw_devour') fromBoss('bite', { loud: 1.35, speed: 0.72 })
+      if (kind === 'lance_waltz') {
+        if (bossStep === 5) fromBoss('lunge', { speed: 1.4, loud: 1.2 })
+        if (bossStep === 6) fromBoss('dive', { speed: 1.12 })
+      }
     }
 
     let launched = 0
+    let lures = 0
+    let tides = 0
     for (const shot of now.projectiles) {
       if (shot.fromPlayer || shot.id <= newest) continue
-      launched += 1
       newest = Math.max(newest, shot.id)
+      if (shot.behavior === 'tide_ring') tides += 1
+      else if (shot.behavior === 'homing' && kind === 'lure_swarm') lures += 1
+      // Bolts are heard when they strike, and the breath is one long sound.
+      else if (shot.behavior !== 'sky_bolt' && shot.behavior !== 'breath') launched += 1
     }
+    if (tides > 0) fromBoss('surf')
+    if (lures > 0) fromBoss('lure')
     if (launched > 0) {
       fromBoss('launch', { loud: clamp(0.6 + launched * 0.07, 0.65, 1.15) })
       if (launched > 2) fromBoss('launch', { at: 0.05, loud: 0.6, speed: 0.86 })
@@ -403,6 +476,7 @@ function createConductor(mixer: Mixer) {
     }
     if (running) watchBoss(now)
     skipWave = false
+    sprouted = false
 
     const fighting = running && now.mood === 'duel'
     holding = keep(holding, 'holding', fighting && charge > 0.02, 0.35 + charge * 0.9, 0.8 + charge * 0.7)
@@ -415,8 +489,10 @@ function createConductor(mixer: Mixer) {
     beamLeft = Math.max(0, beamLeft - dt)
     beam = keep(beam, 'beam', fighting && beamLeft > 0, 1, 1)
 
+    breath = keep(breath, 'breath', fighting && boss.state === 'execute' && boss.attackKind === 'dragon_breath', 1.1, 0.95)
+
     // The place itself: calm water at first, a storm once the boss rages.
-    const wild = now.mood === 'duel' && boss.phase === 2 ? 1 : now.map >= 7 ? 0.4 : 0
+    const wild = now.mood === 'duel' && boss.phase === 2 ? 1 : now.map === DEEP + 1 ? 0.75 : now.map >= 7 ? 0.4 : 0
     const calm = now.mood === 'title' ? 1 : 0.8
     sea ??= mixer.last('sea', true)
     sea?.set(calm * (1 - 0.35 * wild))

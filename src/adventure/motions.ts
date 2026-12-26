@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { createPlayer } from '../character/player.ts'
-import { duelActions, GUARD_POSE, HIT_AT, ROLL_KEYS, type DuelActionName } from './duelPoses.ts'
+import { duelActions, GUARD_POSE, HIT_AT, ROLL_KEYS, SHOULDER_POSE, type DuelActionName } from './duelPoses.ts'
 
 type Player = ReturnType<typeof createPlayer>
 type Group = THREE.Group
@@ -794,6 +794,8 @@ export function createMotions(player: Player) {
   let guardBlend = 0
   let guardWanted = false
   let carry = 0
+  let load = 0
+  let loadWanted = 0
   let action: { name: ActionName; time: number; duration: number; hit: number; hold: boolean } | null = null
 
   function startFade(length: number) {
@@ -829,9 +831,13 @@ export function createMotions(player: Player) {
     guardWanted = active
   }
 
-  /** How steady the right arm stays while running: 1 for a long spear, 0 for bare hands. */
-  function setCarry(weight: number) {
+  /**
+   * How steady the right arm stays while running: 1 for a long spear, 0 for bare
+   * hands. With `shoulder` the weapon rests on the right shoulder between blows.
+   */
+  function setCarry(weight: number, shoulder = 0) {
     carry = clamp01(finite(weight))
+    loadWanted = clamp01(finite(shoulder))
   }
 
   function locomotionPose(pose: Pose, dt: number, speed: number, right: number, forward: number, grounded: boolean, reduced: boolean) {
@@ -1114,6 +1120,15 @@ export function createMotions(player: Player) {
       locoPose.armLX -= 0.5 * Math.max(0, -rise)
       locoPose.armRX -= 0.4 * Math.max(0, -rise)
       locoPose.scaleY += 0.03 * Math.abs(rise)
+    }
+
+    load = damp(load, loadWanted, 9, step)
+    if (load > 0.001) {
+      // Each step makes the weight bounce a little.
+      const bounce = 0.05 * Math.sin(phase * 2) * walkBlend * calm
+      for (const key in SHOULDER_POSE) locoPose[key as PoseKey] += SHOULDER_POSE[key as PoseKey]! * load
+      locoPose.toolRX += bounce * load
+      locoPose.armRX += bounce * 0.6 * load
     }
 
     guardBlend = damp(guardBlend, guardWanted ? 1 : 0, guardWanted ? 24 : 14, step)

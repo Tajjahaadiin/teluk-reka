@@ -1,4 +1,4 @@
-# Duel melawan 14 bos
+# Duel melawan 19 bos
 
 Halaman utama (`index.html`) menjalankan duel dari `src/survival/`. Dokumen ini untuk siapa saja yang ingin mengubahnya. Mode petualangan yang lama tetap dijelaskan di `GAMEPLAY.md` dan `MOVEMENT.md`.
 
@@ -16,7 +16,7 @@ Halaman utama (`index.html`) menjalankan duel dari `src/survival/`. Dokumen ini 
 | Klik kanan | Perisai; ketuk tepat sebelum terkena untuk menangkis |
 | V, E | Putar 360°, minum ramuan |
 | T atau klik tengah | Kunci pandangan ke bos |
-| 1, 2, 3 | Ganti senjata |
+| 1 sampai 6 | Ganti senjata: tinju, tombak, blaster, Sabit Kembar, Pedang Palung, Palu Jangkar |
 | Q, K | Ganti bahu, ganti mode kamera |
 | N, L, M | Peta, loker, suara |
 | Esc | Jeda dan lanjut |
@@ -33,6 +33,30 @@ Di menu jeda, Spasi bisa dikembalikan menjadi tombol lompat. Ctrl dan X tetap be
 - Bos yang goyah dan berada dalam jangkauan menerima serangan kritis.
 - Kerusakan, jangkauan, dan biaya tenaga tiap jenis serangan ada di `ATTACK_PROFILES` di `engine.ts`.
 
+## Senjata
+
+| Senjata | Sifat |
+| --- | --- |
+| Sabit Kembar | Sepasang sabit, satu di tiap tangan. Paling cepat, jangkauannya pendek |
+| Pedang Palung | Pedang besar bercabang. Ayunannya lebar dan lambat, jangkauannya paling jauh dari semua senjata tangan |
+| Palu Jangkar | Paling lambat dan paling berat, membuat bos paling cepat goyah |
+
+Angka tiap senjata ada di `WEAPONS` di `types.ts`, waktu jurusnya di `MOVES` di `heroActions.ts`, posenya di `../adventure/duelPoses.ts`. Senjata berat dipanggul di bahu saat berdiri dan berlari; seberapa jauh dipanggul diatur `CARRY` di `main.ts`.
+
+## Lima penguasa palung
+
+Wilayah 15 sampai 19 terbuka sesudah wilayah 14 direbut. Simpanan lama tetap berlaku.
+
+| Wilayah | Bos | Serangan khas | Jawabannya |
+| --- | --- | --- | --- |
+| 15 | Hiorg, hiu martil | Menyelam ke bawah pasir dan melompat keluar di bawah pahlawan; dua gigitan cepat dan satu yang ditunda | Terus bergerak, berguling saat lingkarannya muncul, jangan berguling terlalu cepat pada gigitan ketiga |
+| 16 | Uborg, ubur-ubur | Petir yang mengejar; sengatan melingkar | Jangan berdiri diam; berlindung tepat di bawah tudungnya, lalu keluar lagi di fase kedua |
+| 17 | Lentorg, ikan lentera | Lentera pengejar; rahang yang menyedot | Lentera bisa ditebas; lari menjauh atau ke samping dari rahangnya |
+| 18 | Kudorg, kesatria kuda laut | Sabetan, sabetan, tusukan; barisan karang dari tanah | Berguling menembus sabetan; berdiri di antara barisan karang atau melompatinya |
+| 19 | Nagorg, naga samudra | Dinding air yang melebar; semburan napas yang menyapu | Melompati atau berguling menembus airnya; ikuti arah semburan ke sisi yang aman |
+
+Aturannya ada di `abyssSkills.ts`, satu objek per serangan, tanpa gambar. Badannya ada di `../character/hiorg.ts` dan seterusnya, dengan alat bersama di `../character/deep.ts`. Badan itu bergerak sendiri dengan membaca keadaan bos, jadi arena hanya menaruh dan memutarnya. Efeknya ada di `effects/abyss.ts`.
+
 ## Isi kode
 
 | Tempat | Isi |
@@ -41,7 +65,7 @@ Di menu jeda, Spasi bisa dikembalikan menjadi tombol lompat. Ctrl dan X tetap be
 | `heroActions.ts`, `arenaMotor.ts` | Urutan jurus dan gerak kaki, tanpa gambar |
 | `../adventure/duelPoses.ts` | Pose tiap jurus |
 | `arenaRig.ts`, `cameraFx.ts`, `scenes.ts` | Kamera saat duel, guncangan, adegan pembuka dan penutup |
-| `stage/` | Arena, langit, laut, cahaya, dan pengolahan gambar akhir. Warna 14 wilayah ada di `moods.ts` |
+| `stage/` | Arena, langit, laut, cahaya, dan pengolahan gambar akhir. Warna 19 wilayah ada di `moods.ts` |
 | `effects/`, `vfx.ts` | Jejak senjata, benturan, peringatan di lantai, partikel |
 | `gear/`, `wearables.ts` | Busana, jubah, senjata, dan foto barang di loker |
 | `hud.ts`, `hud/`, `duel.css`, `style.css` | Tampilan di layar dan menu |
@@ -66,6 +90,6 @@ Tidak ada berkas gambar, model, atau rekaman suara. Tekstur dibuat kartu grafis 
 
 ## Pengujian
 
-- `npm test`. `duel.test.mjs` memeriksa gerak, waktu jurus, adegan, dan tombol. `sound.test.mjs` memeriksa kerasnya suara, sambungan, dan nada. `survival.test.mjs` memeriksa aturan duel.
+- `npm test`. `duel.test.mjs` memeriksa gerak, waktu jurus, adegan, dan tombol. `sound.test.mjs` memeriksa kerasnya suara, sambungan, dan nada. `survival.test.mjs` memeriksa aturan duel, dan `abyss.test.mjs` memeriksa kelima bos palung dan ketiga senjata baru.
 - `npm run build` memeriksa tipe lalu membangun situs.
-- Setelah mengubah efek atau tampilan, mainkan minimal wilayah 1, 12, dan 14: satu yang terang, satu yang penuh efek, dan satu yang gelap.
+- Setelah mengubah efek atau tampilan, mainkan minimal wilayah 1, 12, 16, dan 19: satu yang terang, dua yang penuh efek, dan satu yang gelap.

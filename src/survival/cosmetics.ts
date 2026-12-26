@@ -23,6 +23,11 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
   { id: 'rage_penyorg_reactor', mapIndex: 11, slot: 'back', name: 'Reaktor Emerald', tier: 'rage', colorHex: '#25ff96', buffLabel: '+18 Max HP', buff: { maxHpBonus: 18 } },
   { id: 'rage_mantorg_eclipse_wings', mapIndex: 12, slot: 'back', name: 'Sayap Sabit Gerhana', tier: 'rage', colorHex: '#2ee6ff', buffLabel: '+6% Speed · +4% Melee', buff: { moveSpeedPct: 0.06, meleeDmgPct: 0.04 } },
   { id: 'rage_gurtorg_overlord_set', mapIndex: 13, slot: 'aura', name: 'Overclock Jurang', tier: 'rage', colorHex: '#ff224b', buffLabel: '+6% Melee · +6% STM', buff: { meleeDmgPct: 0.06, staminaRegenPct: 0.06 } },
+  { id: 'hiorg_jaw_guard', mapIndex: 14, slot: 'emblem', name: 'Bahu Rahang Hiorg', tier: 'abyss', colorHex: '#4fc3e8', buffLabel: '+8% Melee DMG', buff: { meleeDmgPct: 0.08 } },
+  { id: 'uborg_hood', mapIndex: 15, slot: 'head', name: 'Tudung Ubur-Ubur', tier: 'abyss', colorHex: '#ff8fd0', buffLabel: '+50ms Parry', buff: { parryWindowSec: 0.05 } },
+  { id: 'lentorg_lanterns', mapIndex: 16, slot: 'aura', name: 'Lentera Kapal Karam', tier: 'abyss', colorHex: '#ffb04a', buffLabel: '+24 Max HP', buff: { maxHpBonus: 24 } },
+  { id: 'kudorg_shell_shield', mapIndex: 17, slot: 'back', name: 'Perisai Kerang Ksatria', tier: 'abyss', colorHex: '#ff7a5c', buffLabel: '+9% Stagger · +5% STM', buff: { staggerPct: 0.09, staminaRegenPct: 0.05 } },
+  { id: 'nagorg_horns', mapIndex: 18, slot: 'head', name: 'Tanduk Naga Samudra', tier: 'abyss', colorHex: '#35e0c0', buffLabel: '+8% Melee · +5% Speed', buff: { meleeDmgPct: 0.08, moveSpeedPct: 0.05 } },
 ]
 
 export const WEAPON_SKIN_CATALOG: readonly WeaponSkinItem[] = [
@@ -40,6 +45,11 @@ export const WEAPON_SKIN_CATALOG: readonly WeaponSkinItem[] = [
   { id: 'skin_rage_penyorg_blaster', mapIndex: 11, weapon: 'pulse_blaster', name: 'Blaster Reaktor Emerald', tier: 'rage', primaryColor: 0x1a2c2a, accentColor: 0x25ff96, trimColor: 0xdca846, colorHex: '#25ff96', desc: 'Inti reaktor emerald berpelindung heksagon titanium.' },
   { id: 'skin_rage_mantorg_spear', mapIndex: 12, weapon: 'pulse_spear', name: 'Sabit Gerhana Eclipse', tier: 'rage', primaryColor: 0x18233a, accentColor: 0x2ee6ff, trimColor: 0xff38b8, colorHex: '#2ee6ff', desc: 'Bilah sabit stealth cyan-magenta berpendar tajam.' },
   { id: 'skin_rage_gurtorg_spear', mapIndex: 13, weapon: 'pulse_spear', name: 'Tombak Overlord Abyssal', tier: 'rage', primaryColor: 0x1c1824, accentColor: 0xff224b, trimColor: 0xf2ba38, colorHex: '#ff224b', desc: 'Senjata Overlord tertinggi dengan bilah crimson-emas.' },
+  { id: 'skin_hiorg_blades', mapIndex: 14, weapon: 'tide_blades', name: 'Sabit Gigi Hiu', tier: 'abyss', primaryColor: 0x2c4654, accentColor: 0x4fc3e8, trimColor: 0xf3ead8, colorHex: '#4fc3e8', desc: 'Deretan gigi hiu martil yang diikat kawat baja di sepasang rahang kecil.' },
+  { id: 'skin_uborg_hammer', mapIndex: 15, weapon: 'anchor_hammer', name: 'Palu Lonceng Badai', tier: 'abyss', primaryColor: 0x4a3b78, accentColor: 0xff8fd0, trimColor: 0xd9a441, colorHex: '#ff8fd0', desc: 'Lonceng astrolab yang masih menyimpan sisa petir di dalamnya.' },
+  { id: 'skin_lentorg_sword', mapIndex: 16, weapon: 'abyss_sword', name: 'Pedang Lunas Karam', tier: 'abyss', primaryColor: 0x4d3526, accentColor: 0xffb04a, trimColor: 0xc08a3e, colorHex: '#ffb04a', desc: 'Bilah dari lunas kapal, dengan lentera nakhoda di gagangnya.' },
+  { id: 'skin_kudorg_blades', mapIndex: 17, weapon: 'tide_blades', name: 'Sabit Karang Merah', tier: 'abyss', primaryColor: 0xb8402f, accentColor: 0xff8f6b, trimColor: 0xf6e3c4, colorHex: '#ff7a5c', desc: 'Dua cabang karang yang diasah sampai setipis kerang.' },
+  { id: 'skin_nagorg_sword', mapIndex: 18, weapon: 'abyss_sword', name: 'Pedang Taring Naga', tier: 'abyss', primaryColor: 0x123b3e, accentColor: 0x4df0d8, trimColor: 0xe0a53f, colorHex: '#35e0c0', desc: 'Taring Nagorg sepanjang badan, bergagang sisik emas.' },
 ]
 
 const COSMETIC_BY_ID = new Map<CosmeticId, CosmeticItem>(COSMETIC_CATALOG.map(c => [c.id, c]))

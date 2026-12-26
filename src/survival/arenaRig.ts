@@ -34,6 +34,8 @@ const MANUAL_LOOK_HOLD = 1.1
 const LOCK_YAW_SPRING = 8.5
 /** Fastest turn of the locked camera, when a boss charges past or blinks away (rad/s). */
 const LOCK_TURN_LIMIT = 5
+/** The same for skills that carry the boss through the hero or pull the view far back. */
+const LOCK_TURN_CALM = 3.3
 /** Stiffness of the spring that carries the gaze along with the boss. */
 const LOCK_GAZE_SPRING = 18
 const LOCK_BLEND_RATE = 5
@@ -169,6 +171,7 @@ export function createArenaRig() {
       state: RigState,
       lockTarget: ArenaLockTarget3D | null = null,
       extraDistance = 0,
+      calm = false,
     ): void {
       const step = Number.isFinite(dt) ? Math.max(0, dt) : 0
       const snap = !ready || step === 0
@@ -197,7 +200,7 @@ export function createArenaRig() {
             let gap = wrap(rig.yaw - targetYaw)
             // Behind the camera both ways round are as long: carry on the way it turns.
             if (Math.abs(gap) > 2.4 && yawVelocity * gap > 0.5) gap -= Math.sign(gap) * Math.PI * 2
-            const most = (2 * LOCK_TURN_LIMIT) / k
+            const most = (2 * (calm ? LOCK_TURN_CALM : LOCK_TURN_LIMIT)) / k
             const diff = clamp(gap, -most, most)
             const pull = (yawVelocity + k * diff) * step
             const fade = Math.exp(-k * step)

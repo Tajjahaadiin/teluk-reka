@@ -42,6 +42,9 @@ const WEAPON_VIEWS: Record<WeaponId, View> = {
   // Blades lie flat, so they are seen from above, tip towards the upper right.
   pulse_spear: { from: [0.12, 1, -0.1], up: [0.62, 0, 1], beyond: 0.86 },
   pulse_blaster: { from: [-1, 0.32, 0.55] },
+  tide_blades: { from: [0.05, 1, 0.15], up: [0.75, 0, 1] },
+  abyss_sword: { from: [0.12, 1, -0.1], up: [0.62, 0, 1], beyond: 0.3 },
+  anchor_hammer: { from: [-0.9, 0.42, 0.25], up: [0, 1, -0.45], beyond: 0.95 },
 }
 
 const OWN_VIEWS: Partial<Record<PortraitId, View>> = {

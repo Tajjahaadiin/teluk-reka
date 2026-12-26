@@ -74,13 +74,13 @@ test('held notes sit on their pitch', () => {
 
 test('every territory has its own music, and its second phase is faster', () => {
   const opening = map => JSON.stringify([duelPiece(map, 1).pace, ...Array.from({ length: 32 }, (_, step) => duelPiece(map, 1).play(step, 1))])
-  assert.equal(new Set(Array.from({ length: 14 }, (_, map) => opening(map))).size, 14)
-  for (let map = 0; map < 14; map += 1) assert.ok(duelPiece(map, 2).pace < duelPiece(map, 1).pace)
+  assert.equal(new Set(Array.from({ length: 19 }, (_, map) => opening(map))).size, 19)
+  for (let map = 0; map < 19; map += 1) assert.ok(duelPiece(map, 2).pace < duelPiece(map, 1).pace)
 })
 
 test('the score only asks for notes the orchestra can play', () => {
   const pieces = [calmPiece(null)]
-  for (let map = 0; map < 14; map += 1) {
+  for (let map = 0; map < 19; map += 1) {
     pieces.push(duelPiece(map, 1), duelPiece(map, 2), arrivalPiece(map), felledPiece(map), fallenPiece(map), calmPiece(map))
   }
   for (const piece of pieces) {

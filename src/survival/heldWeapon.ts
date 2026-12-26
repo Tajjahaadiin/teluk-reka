@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { makeBlades } from './gear/blades.ts'
 import { makeBlaster } from './gear/blasters.ts'
 import { Craft, GOLD, craftMaterial, finish, hoop, lathe, put } from './gear/craft.ts'
 import { makeFists } from './gear/fists.ts'
+import { makeHammer, makeSword } from './gear/heavy.ts'
 import type { Held } from './gear/held.ts'
 import { makeSpear } from './gear/spears.ts'
 import type { EquippedWeaponSkins, WeaponId, WeaponSkinId } from './types.ts'
@@ -26,6 +28,8 @@ export interface HeldWeaponController {
   setFlask(visible: boolean): void
   /** World positions of the striking edge, from its base to its tip. */
   edge(base: THREE.Vector3, tip: THREE.Vector3): void
+  /** The same for the other hand; false when it holds nothing. */
+  twinEdge(base: THREE.Vector3, tip: THREE.Vector3): boolean
   readonly color: THREE.Color
   /** Builds a weapon ahead of time, so nobody waits when it is drawn. */
   build(id: WeaponId): THREE.Object3D
@@ -37,12 +41,25 @@ const EDGES: Record<WeaponId, readonly [from: number, to: number, y: number]> = 
   fists: [0.02, 0.36, 0.03],
   pulse_spear: [1.2, 2.24, 0],
   pulse_blaster: [0.5, 0.84, 0.11],
+  tide_blades: [0.3, 1.34, 0],
+  abyss_sword: [0.62, 2.36, 0],
+  anchor_hammer: [1.25, 1.95, 0],
 }
+
+/** Weapons with a shaft long enough to slide through the glove. */
+const SLIDES = new Set<WeaponId>(['pulse_spear', 'abyss_sword', 'anchor_hammer'])
+const IDS = Object.keys(EDGES) as WeaponId[]
 
 /** Builds one weapon on its own, for the hand or for a picture of it. */
 export function makeWeapon(id: WeaponId, skin?: WeaponSkinId): Held {
-  if (id === 'fists') return makeFists(skin)
-  return id === 'pulse_spear' ? makeSpear(skin) : makeBlaster(skin)
+  switch (id) {
+    case 'fists': return makeFists(skin)
+    case 'pulse_spear': return makeSpear(skin)
+    case 'pulse_blaster': return makeBlaster(skin)
+    case 'tide_blades': return makeBlades(skin)
+    case 'abyss_sword': return makeSword(skin)
+    case 'anchor_hammer': return makeHammer(skin)
+  }
 }
 
 /** A stoppered bottle with a warm, glowing draught. */
@@ -67,11 +84,12 @@ function makeFlask(): THREE.Mesh {
 }
 
 /**
- * Hangs the chosen weapon on the player's right hand (`ArmR`). Weapons are built
+ * Hangs the chosen weapon on the player's right hand (`ArmR`), and its twin on the left. Weapons are built
  * when they are first needed and thrown away when their skin changes.
  */
 export function createHeldWeapon(playerRoot: THREE.Group, prepare?: (node: THREE.Object3D) => void): HeldWeaponController {
   const armR = playerRoot.getObjectByName('ArmR')
+  const armL = playerRoot.getObjectByName('ArmL')
   const mount = new THREE.Group()
   mount.name = 'HeldWeaponMount'
 
@@ -85,6 +103,12 @@ export function createHeldWeapon(playerRoot: THREE.Group, prepare?: (node: THREE
     mount.position.set(-0.22, 0.62, 0.22)
     playerRoot.add(mount)
   }
+  const second = new THREE.Group()
+  second.name = 'HeldTwinMount'
+  second.position.set(0.44, 0.095, 0.44)
+  second.rotation.set(0.08, 0.06, 0)
+  second.scale.setScalar(1.24)
+  armL?.add(second)
   const restPos = mount.position.clone()
   const restRot = { x: mount.rotation.x, y: mount.rotation.y, z: mount.rotation.z }
 
@@ -108,23 +132,32 @@ export function createHeldWeapon(playerRoot: THREE.Group, prepare?: (node: THREE
     const ready = built[id]
     if (ready && ready.skin === skins[id]) return ready.held
     if (ready) {
-      ready.held.root.removeFromParent()
-      ready.held.root.traverse(node => {
-        if (!(node instanceof THREE.Mesh)) return
-        node.geometry.dispose()
-        ;(node.material as THREE.Material).dispose()
-      })
+      for (const part of [ready.held.root, ready.held.other]) {
+        part?.removeFromParent()
+        part?.traverse(node => {
+          if (!(node instanceof THREE.Mesh)) return
+          node.geometry.dispose()
+          ;(node.material as THREE.Material).dispose()
+        })
+      }
     }
     const held = makeWeapon(id, skins[id])
     built[id] = { skin: skins[id], held }
     mount.add(held.root)
     prepare?.(held.root)
+    if (held.other) {
+      second.add(held.other)
+      prepare?.(held.other)
+    }
     return held
   }
 
   function show() {
     const held = weapon()
-    for (const entry of Object.values(built)) entry.held.root.visible = !drinking && entry.held === held
+    for (const entry of Object.values(built)) {
+      entry.held.root.visible = !drinking && entry.held === held
+      if (entry.held.other) entry.held.other.visible = entry.held === held
+    }
     flask.visible = drinking
     color.copy(held.color)
   }
@@ -147,7 +180,7 @@ export function createHeldWeapon(playerRoot: THREE.Group, prepare?: (node: THREE
   }
 
   function setWeaponSkins(equipped: EquippedWeaponSkins) {
-    for (const id of ['fists', 'pulse_spear', 'pulse_blaster'] as const) skins[id] = equipped[id]
+    for (const id of IDS) skins[id] = equipped[id]
     show()
   }
 
@@ -166,9 +199,18 @@ export function createHeldWeapon(playerRoot: THREE.Group, prepare?: (node: THREE
     tip.set(0, y, to).applyMatrix4(mount.matrixWorld)
   }
 
+  function twinEdge(base: THREE.Vector3, tip: THREE.Vector3): boolean {
+    if (drinking || !weapon().other) return false
+    const [from, to, y] = EDGES[current]
+    second.updateWorldMatrix(true, false)
+    base.set(0, y, from).applyMatrix4(second.matrixWorld)
+    tip.set(0, y, to).applyMatrix4(second.matrixWorld)
+    return true
+  }
+
   function update(dt: number, pose: ToolPose) {
-    // Only the spear can slide through the glove; the others are worn or gripped.
-    const slide = current === 'pulse_spear' && !drinking ? 1 : 0
+    // Only shafts can slide through the glove; the others are worn or gripped.
+    const slide = SLIDES.has(current) && !drinking ? 1 : 0
     mount.position.set(restPos.x + pose.toolX, restPos.y + pose.toolY, restPos.z + pose.toolZ * slide)
     mount.rotation.set(restRot.x + pose.toolRX * (drinking ? 0 : 1), restRot.y + pose.toolRY, restRot.z + pose.toolRZ)
     const step = Math.min(0.05, Math.max(0, dt))
@@ -179,5 +221,5 @@ export function createHeldWeapon(playerRoot: THREE.Group, prepare?: (node: THREE
 
   show()
 
-  return { setWeapon, setWeaponSkins, setGlow, pulse, setFlask, edge, color, build, update }
+  return { setWeapon, setWeaponSkins, setGlow, pulse, setFlask, edge, twinEdge, color, build, update }
 }

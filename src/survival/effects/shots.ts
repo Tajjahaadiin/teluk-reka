@@ -170,10 +170,12 @@ export function createShots(noise: THREE.Texture): Shots {
     sync(projectiles, time) {
       uniforms.uNow.value = time
       for (const mesh of Object.values(cores)) mesh.count = 0
-      const count = Math.min(projectiles.length, CAPACITY)
+      let count = 0
       frame++
-      for (let i = 0; i < count; i++) {
-        const p = projectiles[i]
+      for (const p of projectiles) {
+        // Lightning and walls of water have a look of their own.
+        if (p.behavior === 'sky_bolt' || p.behavior === 'tide_ring' || count >= CAPACITY) continue
+        const i = count++
         const shape = p.shape ?? 'orb'
         const mesh = cores[shape]
         const speed = Math.hypot(p.vx, p.vy, p.vz)
@@ -188,10 +190,13 @@ export function createShots(noise: THREE.Texture): Shots {
         if (shape === 'bolt' || shape === 'spear') euler.set(0, heading, time * 8 + i, 'YXZ')
         else euler.set(shape === 'rock' ? time * spin * 0.7 : 0, heading + time * spin + i, 0, 'YXZ')
         matrix.compose(spot.set(p.x, p.y, p.z), turn.setFromEuler(euler), size.setScalar(p.radius * (p.fromPlayer ? 0.82 : 1) * (0.35 + 0.65 * lit)))
-        const slot = mesh.count
-        mesh.setMatrixAt(slot, matrix)
-        mesh.setColorAt(slot, tint.setHex(p.color))
-        mesh.count = slot + 1
+        // A stream of fire has no hard core, only its tails that run into each other.
+        if (p.behavior !== 'breath') {
+          const slot = mesh.count
+          mesh.setMatrixAt(slot, matrix)
+          mesh.setColorAt(slot, tint.setHex(p.color))
+          mesh.count = slot + 1
+        }
         at.setXYZW(i, p.x, p.y, p.z, p.radius)
         const reach = speed > 1 ? Math.min(3.4, speed * 0.17, flown) : 0
         if (speed > 0.01) go.setXYZW(i, p.vx / speed, p.vy / speed, p.vz / speed, reach)

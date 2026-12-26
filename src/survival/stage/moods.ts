@@ -134,6 +134,41 @@ export const MOODS: readonly Mood[] = [
     eclipse: 1, sea: 0x190b18, sand: 0x665056, stone: 0x574c52, grass: 0x5c2c38, coral: 0xff7a62, coralPower: 1.65,
     exposure: 1.12, shadow: 0x0e0618, light: 0xffdede, saturation: 1,
   }),
+  // 15 · clear, cold morning above the drop-off
+  mood({
+    zenith: 0x0b3354, sky: 0x3d7f98, haze: 0x6fa3aa, density: 0.0066, glow: 0xffe9b8, glowPower: 1.05,
+    sun: 0xf4ffe6, sunPower: 4.6, sunAt: 24, sunHeight: 36, ambient: 1.05, cloud: 0xd8f4f0, cover: 0.4,
+    sea: 0x0a5c6c, sand: 0xa7a58c, stone: 0x7b8c8c, grass: 0x4d8a72, coral: 0x9ff4ff, coralPower: 1.35,
+    shadow: 0x07283a, light: 0xeefff6, saturation: 1.04,
+  }),
+  // 16 · thunder behind violet clouds
+  mood({
+    zenith: 0x060718, sky: 0x1b1c44, haze: 0x343460, density: 0.0115, glow: 0xb880ff, glowPower: 0.7,
+    sun: 0xd6d0ff, sunPower: 3.3, sunAt: -26, sunHeight: 24, ambient: 1.15, cloud: 0x565a92, cover: 0.92,
+    sea: 0x121a40, sand: 0x6a6a82, stone: 0x5a5e78, grass: 0x4a4a84, coral: 0xff8fd8, coralPower: 1.35,
+    exposure: 1.12, shadow: 0x070a2a, light: 0xf0ecff, saturation: 1,
+  }),
+  // 17 · the hour without light, fog up to the knees
+  mood({
+    zenith: 0x030607, sky: 0x141f1f, haze: 0x2f3b36, density: 0.021, glow: 0xffb04a, glowPower: 0.95,
+    sun: 0xc8dccc, sunPower: 2.4, sunAt: 38, sunHeight: 30, ambient: 1.15, cloud: 0x45544e, cover: 0.8,
+    sea: 0x0a1a1c, sand: 0x5f5e52, stone: 0x50564f, grass: 0x4a5a3c, coral: 0xffa83c, coralPower: 1.8,
+    exposure: 1.2, shadow: 0x050d10, light: 0xfff0d4, saturation: 0.88,
+  }),
+  // 18 · evening over the drowned court, red as its coral
+  mood({
+    zenith: 0x121a3c, sky: 0x40486c, haze: 0x6a6274, density: 0.0075, glow: 0xff7a3c, glowPower: 1.25,
+    sun: 0xffc49a, sunPower: 4.4, sunAt: 36, sunHeight: 14, ambient: 1, cloud: 0xd88a7a, cover: 0.55, stars: 0.35,
+    sea: 0x123f56, sand: 0x94806f, stone: 0x7c7a7c, grass: 0x9c5438, coral: 0xff5a3c, coralPower: 1.6,
+    shadow: 0x1a1236, light: 0xffeada, saturation: 1.05,
+  }),
+  // 19 · jade night at the bottom of the world
+  mood({
+    zenith: 0x01060d, sky: 0x06222e, haze: 0x133a42, density: 0.0085, glow: 0x4ce0c8, glowPower: 0.7,
+    sun: 0xd4fff0, sunPower: 3.7, sunAt: 22, sunHeight: 24, ambient: 1.15, cloud: 0x2c5f66, cover: 0.45, stars: 1,
+    sea: 0x04323a, sand: 0x5f7470, stone: 0x51655f, grass: 0x2f7a66, coral: 0x5cffd8, coralPower: 1.45,
+    exposure: 1.14, shadow: 0x03171e, light: 0xe8fff6, saturation: 1.02,
+  }),
 ]
 
 export function moodOf(mapIndex: number): Mood {

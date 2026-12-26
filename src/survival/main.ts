@@ -4,6 +4,7 @@ import { createPlayer } from '../character/player.ts'
 import { arenaHeight, arenaShoreDistance, clampToArena } from './arena.ts'
 import { createArenaMotor, WALK_SPEED, type Controls, type DodgeStyle } from './arenaMotor.ts'
 import { createArenaRig } from './arenaRig.ts'
+import { OUT_OF_REACH } from './abyssSkills.ts'
 import { BOSS_ROSTER } from './bosses.ts'
 import { createCameraFx } from './cameraFx.ts'
 import { bindCombatInput, type SpaceKey } from './combatInput.ts'
@@ -169,6 +170,8 @@ let introduced = -1
 const tmpPos = new THREE.Vector3()
 const bladeBase = new THREE.Vector3()
 const bladeTip = new THREE.Vector3()
+const twinBase = new THREE.Vector3()
+const twinTip = new THREE.Vector3()
 const bossLockTarget = { x: 0, y: 1.4, z: -10 }
 const heroInSight = { x: 0, z: 0, radius: 0.8 }
 const foeInSight = { x: 0, z: 0, radius: 1 }
@@ -356,6 +359,13 @@ function handleEvents(events: readonly CombatEvent[]) {
       hud.announceSkill(ev.skillName, ev.color)
     } else if (ev.type === 'heal') {
       shine.gold = 1.5
+    } else if (ev.type === 'revive') {
+      shine.gold = 2.6
+      hitStop(0.09)
+      slowMotion(0.9, 0.28)
+      cameraFx.addShake(0.4)
+      cameraFx.addFovKick(-3)
+      hud.toast('Bangkit lagi', 'Mutiara Nagorg menahan pukulan terakhir', 'gold', 2.4)
     } else if (ev.type === 'perfectDodge') {
       shine.teal = 1.8
       cameraFx.addFovKick(2.2)
@@ -536,9 +546,19 @@ function duelRunning(): boolean {
   )
 }
 
+/** How each weapon travels: how still the arm stays, and whether the shoulder bears it. */
+const CARRY: Record<WeaponId, readonly [steady: number, shoulder: number]> = {
+  fists: [0, 0],
+  pulse_spear: [1, 0],
+  pulse_blaster: [0.45, 0],
+  tide_blades: [0.3, 0],
+  abyss_sword: [1, 1],
+  anchor_hammer: [1, 1],
+}
+
 function showWeapon(weapon: WeaponId) {
   heldWeapon.setWeapon(weapon)
-  motions.setCarry(weapon === 'pulse_spear' ? 1 : weapon === 'pulse_blaster' ? 0.45 : 0)
+  motions.setCarry(...CARRY[weapon])
 }
 
 /** Changes weapons at once, or as soon as the current move allows it. */
@@ -568,6 +588,9 @@ const MIRROR_VIEWS: Record<WardrobeView, { y: number; away: number; yaw: number;
   fists: { y: 0.7, away: 3.1, yaw: 0.44, x: 0.5 },
   pulse_spear: { y: 0.78, away: 4.9, yaw: 1.06, x: 0.2 },
   pulse_blaster: { y: 0.72, away: 3.1, yaw: 1.0, x: 0.36 },
+  tide_blades: { y: 0.66, away: 3.6, yaw: 0.2, x: 0.46 },
+  abyss_sword: { y: 1.02, away: 4.5, yaw: 0.5, x: 0.5 },
+  anchor_hammer: { y: 1.02, away: 4.5, yaw: 0.5, x: 0.5 },
   relics: { y: 0.92, away: 4.9, yaw: -0.28, x: 0.46 },
 }
 const mirror = { view: 'head' as WardrobeView, fresh: true, turn: 0, y: 0, away: 0, yaw: 0, x: 0 }
@@ -901,6 +924,9 @@ const weaponByDigit: Record<string, WeaponId> = {
   Digit1: 'fists',
   Digit2: 'pulse_spear',
   Digit3: 'pulse_blaster',
+  Digit4: 'tide_blades',
+  Digit5: 'abyss_sword',
+  Digit6: 'anchor_hammer',
 }
 
 window.addEventListener('keydown', e => {
@@ -1210,8 +1236,10 @@ function stepDuel(rawDt: number) {
   const prevX = state.x
   const prevZ = state.z
   const wasGrounded = state.grounded
-  const target = rig.lockOn && bossAlive ? boss : null
-  const body = bossAlive && boss.airLift < 0.8
+  // Below the sand it can be anywhere: the hero runs freely until it comes up again.
+  const hidden = boss.airLift < OUT_OF_REACH
+  const target = rig.lockOn && bossAlive && !hidden ? boss : null
+  const body = bossAlive && Math.abs(boss.airLift) < 0.8
     ? { x: boss.x, z: boss.z, radius: boss.config.radius * 0.8 + 0.45 }
     : null
   motor.step(simDt, controls, rig.yaw, target, 1 + buffs.moveSpeedPct, body)
@@ -1239,14 +1267,30 @@ function stepDuel(rawDt: number) {
   bossLockTarget.x = boss.x
   bossLockTarget.y = boss.y + world.size.middle
   bossLockTarget.z = boss.z
+  if (hidden && Math.hypot(boss.x - state.x, boss.z - state.z) < 6) {
+    // Right under the hero it would whip the view around, so the eyes stay ahead.
+    bossLockTarget.x = state.x + Math.sin(rig.yaw) * 6
+    bossLockTarget.y = state.y + 0.6
+    bossLockTarget.z = state.z - Math.cos(rig.yaw) * 6
+  }
   const wideAttack =
     (boss.state === 'telegraph' || boss.state === 'execute') &&
     (boss.attackKind === 'slam' ||
       boss.attackKind === 'vortex' ||
       boss.attackKind === 'quake' ||
       boss.attackKind === 'divebomb' ||
-      boss.attackKind === 'cataclysm')
-  rig.update(rawDt, state, bossAlive ? bossLockTarget : null, wideAttack ? 2.1 : 0)
+      boss.attackKind === 'cataclysm' ||
+      boss.attackKind === 'storm_rain' ||
+      boss.attackKind === 'coral_lances' ||
+      boss.attackKind === 'tide_call' ||
+      boss.attackKind === 'dragon_breath')
+  const passing =
+    (boss.state === 'execute' || boss.state === 'recover') &&
+    (boss.attackKind === 'lance_waltz' ||
+      boss.attackKind === 'coral_lances' ||
+      boss.attackKind === 'tide_call' ||
+      boss.attackKind === 'dragon_breath')
+  rig.update(rawDt, state, bossAlive ? bossLockTarget : null, wideAttack ? 2.1 : 0, passing)
   const sprinting = state.grounded && state.speed > 5.4 && controls.sprint
   cast.boss = boss
   const fov = scenes.direct(camera, cast, rig.fov, reduced.matches)
@@ -1307,14 +1351,16 @@ function stepDuel(rawDt: number) {
   world.sync(boss, time)
   heldWeapon.edge(bladeBase, bladeTip)
   vfx.root.visible = true
-  vfx.blade(bladeBase, bladeTip, bladeHeat(), heldWeapon.color)
+  const heat = bladeHeat()
+  if (heldWeapon.twinEdge(twinBase, twinTip)) vfx.twin(twinBase, twinTip, heat, heldWeapon.color)
+  vfx.blade(bladeBase, bladeTip, heat, heldWeapon.color)
   vfx.charge(simDt, bladeTip, phase === 'charge' ? Math.max(0.05, hero.state.charge) : 0)
   vfx.setShield(engine.state.shielding, engine.state.parryTimer > 0, state.x, state.y, state.z, boss.x - state.x, boss.z - state.z)
   vfx.shots(engine.state.projectiles, time)
   vfx.update(rawDt * Math.max(scale, 0.25), boss, state, camera.position)
 
   tmpPos.set(world.place.x, world.place.y + world.size.middle, world.place.z)
-  hud.lockAt(tmpPos, camera, rig.lockOn && bossAlive && running)
+  hud.lockAt(tmpPos, camera, rig.lockOn && bossAlive && !hidden && running)
   hud.setPointerLocked(input.isLocked())
   showHud(rawDt)
 }

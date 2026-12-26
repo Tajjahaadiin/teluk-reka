@@ -1,4 +1,4 @@
-export type WeaponId = 'fists' | 'pulse_spear' | 'pulse_blaster'
+export type WeaponId = 'fists' | 'pulse_spear' | 'pulse_blaster' | 'tide_blades' | 'abyss_sword' | 'anchor_hammer'
 
 /** How a weapon is used: combo blow, running blow, held blow, blow from a jump, blow on a staggered boss. */
 export type AttackKind = 'light' | 'dash' | 'heavy' | 'plunge' | 'critical'
@@ -18,6 +18,11 @@ export type BossId =
   | 'rage_penyorg'
   | 'rage_mantorg'
   | 'rage_gurtorg'
+  | 'hiorg'
+  | 'uborg'
+  | 'lentorg'
+  | 'kudorg'
+  | 'nagorg'
 
 export type BossUniqueSkillId =
   | 'vortex'
@@ -34,10 +39,24 @@ export type BossUniqueSkillId =
   | 'reactor_ricochet'
   | 'crescent_strafe'
   | 'abyssal_blink_slam'
+  | AbyssSkillId
+
+/** Attacks of the five rulers of the deep: see `abyssSkills.ts`. */
+export type AbyssSkillId =
+  | 'sand_ambush'
+  | 'jaw_snap'
+  | 'storm_rain'
+  | 'sting_ring'
+  | 'lure_swarm'
+  | 'maw_devour'
+  | 'lance_waltz'
+  | 'coral_lances'
+  | 'tide_call'
+  | 'dragon_breath'
 
 export type ProjectileShape = 'orb' | 'blade' | 'crystal' | 'bolt' | 'rock' | 'spear' | 'hex'
 
-export type ProjectileBehavior = 'standard' | 'prism_split_3' | 'hex_ring_burst' | 'delayed_crescent_bomb'
+export type ProjectileBehavior = 'standard' | 'prism_split_3' | 'hex_ring_burst' | 'delayed_crescent_bomb' | 'homing' | 'breath' | 'sky_bolt' | 'tide_ring'
 
 export type TelegraphShape = 'circle' | 'donut_ring' | 'line_lane' | 'cross_x' | 'cone_sector' | 'hex_zone'
 
@@ -84,6 +103,11 @@ export type RelicId =
   | 'rage_penyorg_shell'
   | 'rage_mantorg_wing'
   | 'rage_gurtorg_crown'
+  | 'hiorg_tooth'
+  | 'uborg_bell'
+  | 'lentorg_lamp'
+  | 'kudorg_lance'
+  | 'nagorg_pearl'
 
 export type CosmeticSlot = 'head' | 'back' | 'emblem' | 'aura'
 
@@ -102,6 +126,11 @@ export type CosmeticId =
   | 'rage_penyorg_reactor'
   | 'rage_mantorg_eclipse_wings'
   | 'rage_gurtorg_overlord_set'
+  | 'hiorg_jaw_guard'
+  | 'uborg_hood'
+  | 'lentorg_lanterns'
+  | 'kudorg_shell_shield'
+  | 'nagorg_horns'
 
 export interface CosmeticBuff {
   readonly moveSpeedPct?: number
@@ -119,7 +148,7 @@ export interface CosmeticItem {
   readonly mapIndex: number
   readonly slot: CosmeticSlot
   readonly name: string
-  readonly tier: 'normal' | 'rage'
+  readonly tier: 'normal' | 'rage' | 'abyss'
   readonly colorHex: string
   readonly buffLabel: string
   readonly buff: CosmeticBuff
@@ -142,13 +171,18 @@ export type WeaponSkinId =
   | 'skin_rage_penyorg_blaster'
   | 'skin_rage_mantorg_spear'
   | 'skin_rage_gurtorg_spear'
+  | 'skin_hiorg_blades'
+  | 'skin_uborg_hammer'
+  | 'skin_lentorg_sword'
+  | 'skin_kudorg_blades'
+  | 'skin_nagorg_sword'
 
 export interface WeaponSkinItem {
   readonly id: WeaponSkinId
   readonly mapIndex: number
   readonly weapon: WeaponId
   readonly name: string
-  readonly tier: 'normal' | 'rage'
+  readonly tier: 'normal' | 'rage' | 'abyss'
   readonly primaryColor: number
   readonly accentColor: number
   readonly trimColor: number
@@ -168,7 +202,7 @@ export interface RelicDef {
 export interface WeaponDef {
   readonly id: WeaponId
   readonly name: string
-  readonly slot: 1 | 2 | 3
+  readonly slot: 1 | 2 | 3 | 4 | 5 | 6
   readonly damage: number
   readonly range: number
   readonly cooldown: number
@@ -176,12 +210,20 @@ export interface WeaponDef {
   readonly ranged: boolean
   readonly slashColor: number
   readonly knockback: number
+  /** How hard its blows shake a boss's stance, relative to the first weapons. */
+  readonly stagger?: number
 }
 
 export interface BossConfig {
-  readonly mapIndex: number // 0..13
+  readonly mapIndex: number // 0..18
   readonly id: BossId
   readonly isRage?: boolean
+  /** One of the rulers of the deep behind the last overlord. */
+  readonly isAbyss?: boolean
+  /** How it moves between attacks: straight at the hero unless told otherwise. */
+  readonly gait?: 'prowl' | 'drift' | 'duel'
+  /** What it does when the hero keeps running away. */
+  readonly pursuit?: BossAttackKind
   readonly name: string
   readonly title: string
   readonly lore: string
@@ -273,6 +315,8 @@ export interface Projectile {
   spinSpeed?: number
   behavior?: ProjectileBehavior
   detonateAt?: number
+  /** It has already struck and only plays out. */
+  spent?: boolean
 }
 
 export type CombatEvent =
@@ -307,6 +351,9 @@ export type CombatEvent =
   | { type: 'cameraFx'; fx: CameraFeedbackEvent }
   | { type: 'impactBurst'; mapLevel: number; x: number; y: number; z: number; color: number; radius?: number }
   | { type: 'beamSweep'; x: number; y: number; z: number; angle: number; length: number; color: number; active: boolean }
+  | { type: 'skyBolt'; x: number; y: number; z: number; radius: number; color: number }
+  | { type: 'spikes'; x: number; y: number; z: number; angle: number; length: number; color: number }
+  | { type: 'revive'; x: number; y: number; z: number }
   | { type: 'heal'; x: number; y: number; z: number; amount: number }
   | { type: 'enrage'; x: number; y: number; z: number; bossName: string; color: number }
   | { type: 'playerHit'; x: number; y: number; z: number; damage: number }
@@ -358,6 +405,45 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ranged: true,
     slashColor: 0x57d6ff,
     knockback: 0.4,
+  },
+  tide_blades: {
+    id: 'tide_blades',
+    name: 'Sabit Kembar',
+    slot: 4,
+    damage: 18,
+    range: 2.9,
+    cooldown: 0.26,
+    staminaCost: 6,
+    ranged: false,
+    slashColor: 0x8df0e4,
+    knockback: 0.9,
+    stagger: 0.75,
+  },
+  abyss_sword: {
+    id: 'abyss_sword',
+    name: 'Pedang Palung',
+    slot: 5,
+    damage: 44,
+    range: 4.3,
+    cooldown: 0.62,
+    staminaCost: 16,
+    ranged: false,
+    slashColor: 0x8fb4ff,
+    knockback: 2.8,
+    stagger: 1.25,
+  },
+  anchor_hammer: {
+    id: 'anchor_hammer',
+    name: 'Palu Jangkar',
+    slot: 6,
+    damage: 54,
+    range: 3.6,
+    cooldown: 0.82,
+    staminaCost: 20,
+    ranged: false,
+    slashColor: 0xffa24a,
+    knockback: 3.6,
+    stagger: 1.8,
   },
 }
 

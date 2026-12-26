@@ -14,7 +14,7 @@ BLANK.needsUpdate = true
 
 const VERTEX_HEAD = /* glsl */ `
 attribute vec4 finish; // metal, roughness, glow, flex; on cloth 1 for the inside
-uniform vec4 uMake; // flat faces, coloured corners, crafted, cloth
+uniform vec4 uMake; // flat faces, coloured corners, crafted (2 glass), cloth
 uniform vec4 uBodyOrigin; // where the body stands, how finely it burns away
 uniform vec2 uCraftLight;
 uniform vec3 uCraftBend, uCraftRipple;
@@ -95,6 +95,12 @@ const FRAGMENT_STEPS: Record<string, string> = {
       totalEmissiveRadiance += vColor.rgb * max(vFinish.z, 0.) * uCraftLight.x * (.88 + .12 * sin(uCraftLight.y * 2.3 + vCraftAt.y * 5. + vCraftAt.x * 3.));
     }
     float bodyRim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6);
+    if (uMake.z > 1.5) {
+      // Glass thickens towards its outline and wherever it glows.
+      float brink = 1. - abs(dot(normal, normalize(vViewPosition)));
+      diffuseColor.a = clamp(diffuseColor.a * (.55 + .9 * vFinish.z) + brink * brink * .75, 0., .96);
+      totalEmissiveRadiance += vColor.rgb * brink * brink * .5 * uCraftLight.x;
+    }
     totalEmissiveRadiance += uBodyFlash * uBodyState.x * (.16 + bodyRim * 1.5);
     totalEmissiveRadiance += uBodyRim * uBodyState.z * bodyRim * (.75 + .25 * sin(uBodyState.w * 7. - vBodyAt.y * 5.));
     totalEmissiveRadiance += vec3(3.2, 1.75, .5) * bodyBurn * bodyBurn;
@@ -118,6 +124,8 @@ interface Shared {
 export interface Traits {
   /** Metal, roughness, glow and flex come from the corners of the mesh: see `gear/craft.ts`. */
   craft?: { light: THREE.Vector2; bend: THREE.Vector3; ripple: THREE.Vector3; wave: THREE.Vector2 }
+  /** See-through where it is looked at squarely, denser towards the outline. */
+  glass?: boolean
   /** Cloth of `gear/cloth.ts`, with this colour on its inside. */
   lining?: THREE.Color
 }
@@ -136,9 +144,9 @@ const NO_LINING = new THREE.Color()
 const cast = new WeakMap<THREE.Material, { [K in keyof Shared]: THREE.IUniform<Shared[K]> }>()
 
 /** Moves a lit material over to the shared shader. */
-export function joinCast(material: THREE.MeshStandardMaterial, { craft, lining }: Traits = {}) {
+export function joinCast(material: THREE.MeshStandardMaterial, { craft, lining, glass }: Traits = {}) {
   if (cast.has(material)) return
-  const make = new THREE.Vector4(material.flatShading ? 1 : 0, material.vertexColors ? 1 : 0, craft ? 1 : 0, lining ? 1 : 0)
+  const make = new THREE.Vector4(material.flatShading ? 1 : 0, material.vertexColors ? 1 : 0, craft ? (glass ? 2 : 1) : 0, lining ? 1 : 0)
   material.flatShading = false
   material.vertexColors = true
   material.map ??= BLANK

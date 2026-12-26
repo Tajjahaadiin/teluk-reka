@@ -408,12 +408,15 @@ button.slot:hover::before,
 .belt-weapons {
   grid-area: 3 / 3;
   display: flex;
-  justify-content: center;
+  /* Six numbers are wider than the slot and run on to the right of the flask. */
+  justify-self: start;
   gap: calc(var(--u) * 3);
+  margin-left: calc(var(--u) * 5);
   margin-top: calc(var(--slot) * 0.28 + var(--u) * 5);
 }
 
 .belt-weapons button {
+  flex: none;
   width: calc(var(--u) * 15);
   height: calc(var(--u) * 16);
   padding: 0;

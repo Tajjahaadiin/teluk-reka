@@ -35,6 +35,8 @@ export interface Skin {
   glow: number
   /** How far this corner gives way when the wearer moves: 0 root, 1 tip. */
   flex: number
+  /** Place in the material's relief picture; corners that leave it alone stay smooth. */
+  grain: THREE.Vector2
 }
 
 /** Changes a corner's finish; `u` runs around or across the shape, `v` along it. */
@@ -338,6 +340,9 @@ const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1)
 export class Craft {
   private readonly parts: THREE.BufferGeometry[] = []
 
+  /** `grained` when the material has a relief picture that some of the shapes use. */
+  constructor(private readonly grained = false) {}
+
   /** Takes over `shape`; with `both` it is also added mirrored left to right. */
   add(shape: THREE.BufferGeometry, base: Finish, place?: THREE.Matrix4 | null, paint?: Paint | null, both = false): this {
     const geometry = shape
@@ -348,7 +353,8 @@ export class Craft {
     const count = position.count
     const colors = new Float32Array(count * 3)
     const finishes = new Float32Array(count * 4)
-    const skin: Skin = { color: new THREE.Color(), metal: 0, rough: 0, glow: 0, flex: 0 }
+    const grains = this.grained ? new Float32Array(count * 2) : null
+    const skin: Skin = { color: new THREE.Color(), metal: 0, rough: 0, glow: 0, flex: 0, grain: new THREE.Vector2() }
     const tint = new THREE.Color(base.color)
     const at = new THREE.Vector3()
     const facing = new THREE.Vector3()
@@ -358,6 +364,7 @@ export class Craft {
       skin.rough = base.rough
       skin.glow = base.glow
       skin.flex = 0
+      skin.grain.set(0, 0)
       if (paint) {
         paint(skin, uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0, at.fromBufferAttribute(position, i), facing.fromBufferAttribute(normals, i))
       }
@@ -366,12 +373,14 @@ export class Craft {
       finishes[i * 4 + 1] = skin.rough
       finishes[i * 4 + 2] = skin.glow
       finishes[i * 4 + 3] = skin.flex
+      if (grains) skin.grain.toArray(grains, i * 2)
     }
     for (const name of Object.keys(geometry.attributes)) {
       if (name !== 'position' && name !== 'normal') geometry.deleteAttribute(name)
     }
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     geometry.setAttribute('finish', new THREE.BufferAttribute(finishes, 4))
+    if (grains) geometry.setAttribute('uv', new THREE.BufferAttribute(grains, 2))
     if (!geometry.index) geometry.setIndex(Array.from({ length: count }, (_, i) => i))
     if (place && place.determinant() < 0) turnInsideOut(geometry)
     geometry.morphAttributes = {}
@@ -382,6 +391,11 @@ export class Craft {
       this.parts.push(twin)
     }
     return this
+  }
+
+  /** Corners collected so far: tells apart the shapes of a mesh whose parts move on their own. */
+  get size(): number {
+    return this.parts.reduce((sum, part) => sum + part.getAttribute('position').count, 0)
   }
 
   mesh(name: string, material: THREE.Material): THREE.Mesh {
@@ -417,7 +431,7 @@ export interface CraftMaterial extends THREE.MeshStandardMaterial {
 }
 
 /** Reads colour, metal, roughness, glow and flex from the corners of the mesh. */
-export function craftMaterial(): CraftMaterial {
+export function craftMaterial(prepare?: (material: THREE.MeshStandardMaterial) => void, glass = false): CraftMaterial {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true })
   const craft = {
     light: new THREE.Vector2(1, 0),
@@ -425,7 +439,8 @@ export function craftMaterial(): CraftMaterial {
     ripple: new THREE.Vector3(0.025, 0, 0),
     wave: new THREE.Vector2(4, 3.1),
   }
-  joinCast(material, { craft })
+  prepare?.(material)
+  joinCast(material, { craft, glass })
   return Object.assign(material, craft)
 }
 

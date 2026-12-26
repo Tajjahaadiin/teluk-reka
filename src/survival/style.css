@@ -497,10 +497,14 @@ body:has(.combat-map-modal:not([hidden])) .title-screen {
   font-variant-numeric: lining-nums;
 }
 
-.map-rage-tag {
+.map-tier-tag {
   margin-left: 8px;
   color: #e88a72;
   font-style: normal;
+}
+
+.map-tier-tag.abyss {
+  color: #6fd6d2;
 }
 
 .map-status-pill {
@@ -549,6 +553,11 @@ body:has(.combat-map-modal:not([hidden])) .title-screen {
   background: linear-gradient(90deg, rgba(180, 50, 34, 0.38), rgba(180, 50, 34, 0.07) 70%, transparent);
 }
 
+.map-card.selected.is-abyss {
+  border-image: linear-gradient(90deg, #2fa7a8, transparent 90%) 1;
+  background: linear-gradient(90deg, rgba(24, 110, 124, 0.46), rgba(24, 110, 124, 0.08) 70%, transparent);
+}
+
 .map-card.locked > * {
   opacity: 0.5;
 }
@@ -570,6 +579,10 @@ body:has(.combat-map-modal:not([hidden])) .title-screen {
 
 .detail-tier-badge.rage {
   color: #e88a72;
+}
+
+.detail-tier-badge.abyss {
+  color: #6fd6d2;
 }
 
 .detail-boss-name {
@@ -658,12 +671,21 @@ body:has(.combat-map-modal:not([hidden])) .title-screen {
   background: linear-gradient(180deg, rgba(190, 58, 40, 0.5), rgba(112, 24, 16, 0.46));
 }
 
+.map-cta-btn.abyss {
+  border-color: #3fb0ae;
+  background: linear-gradient(180deg, rgba(26, 128, 138, 0.52), rgba(10, 58, 74, 0.5));
+}
+
 .map-cta-btn:hover:not(:disabled) {
   background: linear-gradient(180deg, rgba(222, 180, 96, 0.62), rgba(150, 114, 50, 0.52));
 }
 
 .map-cta-btn.rage:hover:not(:disabled) {
   background: linear-gradient(180deg, rgba(220, 76, 54, 0.66), rgba(140, 34, 24, 0.6));
+}
+
+.map-cta-btn.abyss:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(40, 164, 170, 0.66), rgba(16, 82, 100, 0.62));
 }
 
 .map-cta-btn:disabled {
@@ -1113,6 +1135,10 @@ body:has(.combat-map-modal:not([hidden])) .title-screen {
   color: #e88a72;
 }
 
+.wardrobe-tile.is-abyss.locked .w-tile-state {
+  color: #6fd6d2;
+}
+
 .w-tile-name {
   padding: 0 10px;
   font: 600 17px / 1.12 var(--title);
@@ -1189,6 +1215,10 @@ body:has(.combat-map-modal:not([hidden])) .title-screen {
 
 .w-card-map.rage {
   color: #e88a72;
+}
+
+.w-card-map.abyss {
+  color: #6fd6d2;
 }
 
 .w-relic-effect {
