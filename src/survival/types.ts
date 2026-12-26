@@ -1,5 +1,8 @@
 export type WeaponId = 'fists' | 'pulse_spear' | 'pulse_blaster'
 
+/** How a weapon is used: combo blow, running blow, held blow, blow from a jump, blow on a staggered boss. */
+export type AttackKind = 'light' | 'dash' | 'heavy' | 'plunge' | 'critical'
+
 export type BossId =
   | 'badorg'
   | 'koiorg'
@@ -273,8 +276,8 @@ export interface Projectile {
 }
 
 export type CombatEvent =
-  | { type: 'slash'; x: number; y: number; z: number; yaw: number; comboStep: 0 | 1 | 2; spin?: boolean; color: number; range: number }
-  | { type: 'hit'; x: number; y: number; z: number; damage: number; crit: boolean; execution?: boolean; color: number }
+  | { type: 'slash'; x: number; y: number; z: number; yaw: number; comboStep: 0 | 1 | 2; spin?: boolean; color: number; range: number; kind?: AttackKind; charge?: number }
+  | { type: 'hit'; x: number; y: number; z: number; damage: number; crit: boolean; execution?: boolean; color: number; dirX?: number; dirZ?: number; heavy?: boolean }
   | { type: 'muzzle'; x: number; y: number; z: number; color: number; charged?: boolean }
   | { type: 'shockwave'; x: number; y: number; z: number; radius: number; color: number }
   | { type: 'staggerBreak'; x: number; y: number; z: number; bossName: string }

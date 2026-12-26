@@ -1,0 +1,965 @@
+/* Everything on screen while a duel runs (markup: hud/duelHud.ts).
+   Bars and markers only change through transforms, so a frame never reflows the page. */
+
+.duel-hud {
+  /* One design pixel: 1px on a 1280px window, a little more on large screens. */
+  --u: clamp(0.86px, calc(0.42px + 0.0455vw), 1.55px);
+  --edge-x: calc(var(--u) * 34);
+  --edge-y: calc(var(--u) * 28);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font: 500 calc(var(--u) * 14) / 1.3 var(--text);
+  color: var(--ink);
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 calc(var(--u) * 9) rgba(0, 0, 0, 0.7);
+}
+
+.duel-hud button {
+  pointer-events: auto;
+}
+
+.duel-hud.locked button {
+  pointer-events: none;
+}
+
+/* Letterbox while a boss introduces itself. */
+.duel-hud::before,
+.duel-hud::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #050403;
+  transition: transform 0.75s cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+.duel-hud::before {
+  top: 0;
+  transform: translateY(-101%);
+}
+
+.duel-hud::after {
+  bottom: 0;
+  transform: translateY(101%);
+}
+
+.duel-hud[data-scene='arrival']::before,
+.duel-hud[data-scene='arrival']::after {
+  transform: none;
+  transition-duration: 0s;
+}
+
+/* The display steps back whenever a scene plays, and slides in as the duel starts. */
+.vitals,
+.belt,
+.foe,
+.duel-corner,
+.relic-count {
+  transition: opacity 0.5s ease, translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.duel-hud:not([data-scene='duel']) :is(.vitals, .belt, .foe, .duel-corner, .relic-count) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.duel-hud[data-scene='arrival'] .vitals,
+.duel-hud[data-scene='arrival'] .duel-corner {
+  translate: 0 calc(var(--u) * -14);
+}
+
+.duel-hud[data-scene='arrival'] .belt,
+.duel-hud[data-scene='arrival'] .foe,
+.duel-hud[data-scene='arrival'] .relic-count {
+  translate: 0 calc(var(--u) * 14);
+}
+
+.duel-hud:not([data-scene='duel']) :is(.prompt, .lock, .toast) {
+  display: none;
+}
+
+/* --- Hero: life, blaster energy, stamina ---------------------------------- */
+
+.vitals {
+  position: absolute;
+  top: var(--edge-y);
+  left: var(--edge-x);
+  display: flex;
+  align-items: center;
+}
+
+.vitals-crest {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 54);
+  height: calc(var(--u) * 54);
+}
+
+.vitals-crest::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--u) * 8);
+  rotate: 45deg;
+  background: linear-gradient(135deg, #2c261d, #0f0d0a 70%);
+  box-shadow:
+    0 0 0 1px #1a1510,
+    0 0 0 calc(var(--u) * 2) #b08d4d,
+    0 0 0 calc(var(--u) * 3) #1a1510,
+    0 calc(var(--u) * 3) calc(var(--u) * 12) rgba(0, 0, 0, 0.6);
+}
+
+.vitals-crest svg {
+  position: relative;
+  width: calc(var(--u) * 31);
+  height: calc(var(--u) * 31);
+}
+
+.vitals-bars {
+  display: grid;
+  gap: calc(var(--u) * 4);
+  margin-left: calc(var(--u) * -9);
+}
+
+/* A gold strip with a dark trough in it; both run out into a point on the right. */
+.gauge {
+  box-sizing: border-box;
+  padding: calc(var(--u) * 1.4);
+  background: rgba(190, 158, 97, 0.78);
+  clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%);
+  transition: width 0.5s ease;
+}
+
+.gauge .track {
+  position: relative;
+  display: block;
+  height: 100%;
+  background: linear-gradient(180deg, #0b0a08, #26211a);
+  clip-path: polygon(0 0, calc(100% - var(--tip) + 1px) 0, calc(100% - 1px) 50%, calc(100% - var(--tip) + 1px) 100%, 0 100%);
+}
+
+.gauge i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.gauge.hp {
+  --tip: calc(var(--u) * 6);
+  width: calc(var(--size, 120) * 2.2 * var(--u));
+  max-width: 46vw;
+  height: calc(var(--u) * 14);
+}
+
+.gauge.hp .lag {
+  background: #d9c07f;
+}
+
+.gauge.hp .fill {
+  background: linear-gradient(180deg, #d8685a 0%, #b03429 22%, #8c1f17 62%, #6a130e 100%);
+}
+
+.gauge.energy {
+  --tip: calc(var(--u) * 4);
+  width: calc(var(--cells, 6) * 25 * var(--u));
+  height: calc(var(--u) * 10);
+}
+
+.gauge.energy .fill {
+  background: linear-gradient(180deg, #a9efe4 0%, #4dbdb0 26%, #238078 100%);
+}
+
+.gauge.energy .cells {
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(100% / var(--cells, 6) - 2px),
+    rgba(9, 8, 7, 0.95) calc(100% / var(--cells, 6) - 2px) calc(100% / var(--cells, 6))
+  );
+}
+
+.gauge.stamina {
+  --tip: calc(var(--u) * 4);
+  width: calc(var(--size, 100) * 2.2 * var(--u));
+  max-width: 40vw;
+  height: calc(var(--u) * 10);
+}
+
+.gauge.stamina .fill {
+  background: linear-gradient(180deg, #c3d98f 0%, #83a357 26%, #4f6d31 100%);
+}
+
+.gauge.energy.empty {
+  animation: refuse 0.5s ease infinite alternate;
+}
+
+.gauge.tired {
+  animation: refuse 0.22s ease 3 alternate;
+}
+
+@keyframes refuse {
+  to { background-color: #f0604a; }
+}
+
+.vitals.struck {
+  animation: jolt 0.34s cubic-bezier(0.3, 0, 0.4, 1);
+}
+
+.vitals.low .hp {
+  animation: ebb 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes jolt {
+  12% { transform: translate(calc(var(--u) * -6), calc(var(--u) * 2)); }
+  32% { transform: translate(calc(var(--u) * 5), calc(var(--u) * -2)); }
+  56% { transform: translate(calc(var(--u) * -3), 0); }
+  80% { transform: translate(calc(var(--u) * 1), 0); }
+}
+
+@keyframes ebb {
+  to { background-color: #ff6a4e; }
+}
+
+/* --- Clock and shortcuts --------------------------------------------------- */
+
+.duel-corner {
+  position: absolute;
+  top: var(--edge-y);
+  right: var(--edge-x);
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.duel-clock {
+  font: 600 calc(var(--u) * 25) / 1 var(--title);
+  letter-spacing: 0.04em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.duel-target {
+  margin-top: calc(var(--u) * 3);
+  font-size: calc(var(--u) * 13.5);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.duel-links {
+  display: grid;
+  justify-items: end;
+  gap: calc(var(--u) * 5);
+  margin-top: calc(var(--u) * 12);
+  transition: opacity 0.35s ease;
+}
+
+.duel-hud.locked .duel-links {
+  opacity: 0;
+}
+
+.duel-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 7);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(var(--u) * 14);
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+.duel-links button:hover,
+.duel-links button.active {
+  color: var(--gold-bright);
+}
+
+/* --- Equipment cross -------------------------------------------------------- */
+
+.belt {
+  --slot: calc(var(--u) * 55);
+  position: absolute;
+  left: var(--edge-x);
+  bottom: var(--edge-y);
+  display: grid;
+  grid-template-columns: repeat(3, var(--slot));
+  grid-template-rows: repeat(3, calc(var(--slot) * 0.72));
+}
+
+.slot {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: var(--slot);
+  height: var(--slot);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+/* Frame: a dark plate with gold corners that thin out along the sides. */
+.slot::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--u) * 3);
+  background:
+    linear-gradient(90deg, var(--edge-gold) 28%, transparent 28% 72%, var(--edge-gold) 72%) top / 100% 1px no-repeat,
+    linear-gradient(90deg, var(--edge-gold) 28%, transparent 28% 72%, var(--edge-gold) 72%) bottom / 100% 1px no-repeat,
+    linear-gradient(0deg, var(--edge-gold) 28%, transparent 28% 72%, var(--edge-gold) 72%) left / 1px 100% no-repeat,
+    linear-gradient(0deg, var(--edge-gold) 28%, transparent 28% 72%, var(--edge-gold) 72%) right / 1px 100% no-repeat,
+    radial-gradient(circle at 50% 42%, rgba(58, 50, 38, 0.78), rgba(13, 11, 9, 0.8) 72%);
+  --edge-gold: rgba(198, 165, 102, 0.8);
+  transition: filter 0.2s ease;
+}
+
+.slot > svg,
+.slot-weapon > span {
+  position: relative;
+  width: 66%;
+  height: 66%;
+  filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 3) rgba(0, 0, 0, 0.75));
+}
+
+.slot-weapon > #slot-weapon-icon {
+  width: 76%;
+  height: 76%;
+  display: grid;
+}
+
+.slot-weapon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.slot > kbd {
+  position: absolute;
+  right: calc(var(--u) * -1);
+  bottom: calc(var(--u) * -1);
+}
+
+.slot-skill { grid-area: 1 / 2; }
+.slot-guard { grid-area: 2 / 1; cursor: default; }
+.slot-weapon { grid-area: 2 / 3; }
+.slot-flask { grid-area: 3 / 2; }
+
+button.slot:hover::before,
+.slot-guard.held::before {
+  filter: brightness(1.5);
+}
+
+.slot-guard.held > svg {
+  filter: drop-shadow(0 0 calc(var(--u) * 7) rgba(116, 226, 212, 0.95));
+}
+
+.slot-guard.parry::before {
+  filter: brightness(2.2) saturate(1.3);
+}
+
+.slot-guard.parry > svg {
+  scale: 1.12;
+  filter: drop-shadow(0 0 calc(var(--u) * 10) #ffd980);
+}
+
+.slot-wait {
+  position: absolute;
+  inset: calc(var(--u) * 3);
+  z-index: 1;
+  background: conic-gradient(rgba(6, 5, 4, 0.8) var(--angle, 0deg), transparent 0);
+}
+
+.slot-skill.waiting > svg {
+  opacity: 0.62;
+}
+
+.slot-skill.ready::before,
+#slot-weapon-icon.show {
+  animation: gleam 0.5s ease-out;
+}
+
+@keyframes gleam {
+  from { filter: brightness(3.4) saturate(1.2); }
+}
+
+.slot-flask b {
+  position: absolute;
+  left: calc(var(--u) * 6);
+  bottom: calc(var(--u) * 4);
+  font: 600 calc(var(--u) * 17) / 1 var(--title);
+  font-variant-numeric: lining-nums;
+}
+
+.slot-flask.empty > svg {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+
+.flask-fill {
+  transition: transform 0.7s cubic-bezier(0.3, 0, 0.3, 1);
+}
+
+/* The three weapons sit under the weapon slot. */
+.belt-weapons {
+  grid-area: 3 / 3;
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--u) * 3);
+  margin-top: calc(var(--slot) * 0.28 + var(--u) * 5);
+}
+
+.belt-weapons button {
+  width: calc(var(--u) * 15);
+  height: calc(var(--u) * 16);
+  padding: 0;
+  border: 1px solid rgba(198, 165, 102, 0.5);
+  background: rgba(13, 11, 9, 0.72);
+  color: #d6cba9;
+  font: 500 calc(var(--u) * 11) / 1 var(--text);
+  font-variant-numeric: lining-nums;
+  cursor: pointer;
+}
+
+.belt-weapons button.active {
+  border-color: var(--gold);
+  background: rgba(150, 116, 52, 0.55);
+  color: #fff6dc;
+}
+
+/* The name shows for a moment after a change. */
+/* Above the slots, where the boss's bar never reaches. */
+.belt-name {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--u) * 9);
+  width: calc(var(--slot) * 3);
+  text-align: center;
+  font: 600 calc(var(--u) * 17) / 1 var(--title);
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.belt-name.show {
+  animation: name-note 2.4s ease both;
+}
+
+@keyframes name-note {
+  0% { opacity: 0; transform: translateY(calc(var(--u) * 6)); }
+  12%, 70% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+/* --- Relics, where a souls game counts its runes ---------------------------- */
+
+.relic-count {
+  position: absolute;
+  right: var(--edge-x);
+  bottom: var(--edge-y);
+}
+
+.relic-count-btn {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 8);
+  min-width: calc(var(--u) * 124);
+  justify-content: flex-end;
+  padding: calc(var(--u) * 5) calc(var(--u) * 10);
+  border: 0;
+  border-bottom: 1px solid rgba(198, 165, 102, 0.55);
+  background: linear-gradient(270deg, rgba(10, 9, 7, 0.72), rgba(10, 9, 7, 0));
+  color: var(--ink);
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+/* Drawn, not typed: no font of the game has a star, and looking for one in all others halts the page. */
+.relic-count-btn .spark {
+  width: 0.8em;
+  height: 0.8em;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+}
+
+.relic-count-btn strong {
+  font: 600 calc(var(--u) * 22) / 1 var(--title);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.relic-count-btn small {
+  font-size: calc(var(--u) * 12.5);
+  color: var(--muted);
+}
+
+.relic-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--u) * 8);
+  width: calc(var(--u) * 262);
+  padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 14);
+  background: rgba(12, 11, 9, 0.92);
+  border: 1px solid var(--line);
+  pointer-events: auto;
+}
+
+.relic-popover-head {
+  margin-bottom: calc(var(--u) * 9);
+  font-size: calc(var(--u) * 13);
+  color: var(--muted);
+}
+
+.relic-medals {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: calc(var(--u) * 7);
+}
+
+.relic-medal {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  color: rgba(236, 227, 203, 0.2);
+}
+
+.relic-medal svg {
+  width: 80%;
+  height: 80%;
+}
+
+.relic-medal.active {
+  color: var(--relic-color);
+  filter: drop-shadow(0 0 calc(var(--u) * 5) color-mix(in srgb, var(--relic-color) 60%, transparent));
+}
+
+/* --- Boss: its name, the attack it is known for, the harm just done --------------- */
+
+.foe {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--u) * 58);
+  width: min(calc(var(--u) * 690), 52vw);
+  margin-left: calc(min(calc(var(--u) * 690), 52vw) / -2);
+}
+
+.foe-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 12);
+  margin-bottom: calc(var(--u) * 7);
+}
+
+.foe-name {
+  font: 600 calc(var(--u) * 23) / 1 var(--title);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.foe-state {
+  font-size: calc(var(--u) * 14);
+  white-space: nowrap;
+}
+
+.foe.raging .foe-state { color: #ff9a7d; }
+.foe.warded .foe-state { color: #a9cdf5; }
+.foe.broken .foe-state { color: var(--gold-bright); }
+
+.foe-sum {
+  flex: 1;
+  text-align: right;
+  font: 600 calc(var(--u) * 21) / 1 var(--title);
+  font-variant-numeric: lining-nums tabular-nums;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.foe-sum.show {
+  opacity: 1;
+  animation: sum-up 0.2s ease-out;
+}
+
+.foe-sum.strong {
+  color: var(--gold-bright);
+}
+
+@keyframes sum-up {
+  from { transform: translateY(calc(var(--u) * -4)) scale(1.16); }
+}
+
+.foe-bar {
+  position: relative;
+  height: calc(var(--u) * 11);
+  background: linear-gradient(180deg, rgba(8, 7, 6, 0.84), rgba(34, 29, 23, 0.7));
+  box-shadow: 0 0 0 1px rgba(12, 10, 8, 0.9), 0 0 0 calc(var(--u) * 2) rgba(190, 158, 97, 0.62);
+}
+
+.foe-bar i {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.foe-bar .lag {
+  background: #dcc383;
+}
+
+.foe-bar .fill {
+  background: linear-gradient(180deg, #cf5b4c 0%, #a52d23 24%, #821b14 64%, #61110c 100%);
+}
+
+.foe.raging .foe-bar .fill {
+  background: linear-gradient(180deg, #ff8a5c 0%, #cf3a22 26%, #9c1f14 64%, #6f120d 100%);
+}
+
+/* Lozenges at both ends and where the second phase begins. */
+.foe-bar::before,
+.foe-bar::after,
+.foe-half {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: calc(var(--u) * 9);
+  height: calc(var(--u) * 9);
+  margin: calc(var(--u) * -4.5);
+  rotate: 45deg;
+  background: #c9a45c;
+  box-shadow: 0 0 0 1px #17130e;
+}
+
+.foe-bar::before { left: calc(var(--u) * -3); }
+.foe-bar::after { left: calc(100% + var(--u) * 3); }
+
+.foe-half {
+  left: 50%;
+  width: calc(var(--u) * 5);
+  height: calc(var(--u) * 5);
+  margin: calc(var(--u) * -2.5);
+}
+
+.foe.raging .foe-half {
+  opacity: 0;
+}
+
+/* Poise gathers from the middle outwards; when it is full the boss breaks. */
+.foe-poise {
+  position: relative;
+  height: calc(var(--u) * 3);
+  margin: calc(var(--u) * 6) 9% 0;
+  background: linear-gradient(90deg, transparent, rgba(12, 10, 8, 0.7) 14% 86%, transparent);
+}
+
+.foe-poise i {
+  position: absolute;
+  inset: 0;
+  transform-origin: center;
+  will-change: transform;
+  background: linear-gradient(90deg, transparent, #cda45a 10%, #ffe7a8 50%, #cda45a 90%, transparent);
+}
+
+.foe.broken .foe-poise i {
+  box-shadow: 0 0 calc(var(--u) * 12) #ffc95e;
+}
+
+/* On a line of its own: names and attacks are too long to share one. */
+.foe-skill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--u) * 3);
+  translate: -50% 0;
+  padding: calc(var(--u) * 3) calc(var(--u) * 40);
+  background: radial-gradient(closest-side, rgba(9, 8, 6, 0.6), transparent);
+  font: 600 calc(var(--u) * 24) / 1.1 var(--title);
+  color: color-mix(in srgb, var(--accent, #fff) 46%, #fff5df);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.foe-skill.show {
+  opacity: 1;
+  animation: unveil 0.4s ease-out;
+}
+
+@keyframes unveil {
+  from { opacity: 0; letter-spacing: 0.16em; }
+}
+
+/* --- Marks in the world ------------------------------------------------------- */
+
+.lock {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.lock i {
+  position: absolute;
+  width: calc(var(--u) * 8);
+  height: calc(var(--u) * 8);
+  margin: calc(var(--u) * -4);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 calc(var(--u) * 5) calc(var(--u) * 1.5) rgba(255, 255, 255, 0.62), 0 0 0 1px rgba(20, 16, 10, 0.35);
+  transition: border-radius 0.15s ease, background 0.15s ease;
+}
+
+.lock.critical i {
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 13);
+  margin: calc(var(--u) * -6.5);
+  border-radius: 0;
+  rotate: 45deg;
+  background: #ffdf96;
+  box-shadow: 0 0 calc(var(--u) * 16) calc(var(--u) * 4) rgba(255, 190, 80, 0.75);
+  animation: beat 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes beat {
+  to { scale: 1.3; }
+}
+
+.floats span {
+  position: absolute;
+  translate: -50% -50%;
+  font: 600 calc(var(--u) * 16) / 1 var(--title);
+  color: #cfe2fb;
+  white-space: nowrap;
+  animation: drift 0.95s ease-out forwards;
+}
+
+@keyframes drift {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(calc(var(--u) * -40)); }
+}
+
+/* --- Messages -------------------------------------------------------------------- */
+
+.prompt {
+  --above: 120;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--u) * var(--above));
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 9);
+  padding: calc(var(--u) * 7) calc(var(--u) * 46);
+  background: linear-gradient(90deg, transparent, rgba(9, 8, 6, 0.72) 22% 78%, transparent);
+  font-size: calc(var(--u) * 15);
+  white-space: nowrap;
+  animation: unveil-plain 0.3s ease-out;
+}
+
+/* It makes room for the name of an attack. */
+.duel-hud:has(.foe-skill.show) .prompt {
+  bottom: calc(var(--u) * (var(--above) + 32));
+}
+
+.prompt[data-kind='critical'] {
+  color: var(--gold-bright);
+  font: 600 calc(var(--u) * 19) / 1.2 var(--title);
+}
+
+@keyframes unveil-plain {
+  from { opacity: 0; }
+}
+
+.toast {
+  position: absolute;
+  top: 15vh;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--u) * 3);
+  padding: calc(var(--u) * 20) 0 calc(var(--u) * 22);
+  background: radial-gradient(calc(var(--u) * 330) 50%, rgba(9, 8, 6, 0.56), rgba(9, 8, 6, 0.4) 46%, transparent);
+  text-align: center;
+}
+
+.toast.show {
+  animation: unveil-plain 0.22s ease-out;
+}
+
+.toast strong {
+  font: 600 calc(var(--u) * 25) / 1.1 var(--title);
+  letter-spacing: 0.03em;
+  color: var(--gold-bright);
+}
+
+.toast span {
+  font-size: calc(var(--u) * 14.5);
+  color: #d6ccb2;
+}
+
+.toast[data-tone='plain'] strong { color: var(--ink); }
+.toast[data-tone='blood'] strong { color: #ff7e60; }
+
+/* The boss's name while it shows itself. */
+.arrival {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14vh;
+  display: grid;
+  justify-items: center;
+  padding: 0 5vw;
+  text-align: center;
+}
+
+.arrival > * {
+  opacity: 0;
+}
+
+.arrival small {
+  font-size: calc(var(--u) * 15);
+  color: var(--gold);
+}
+
+.arrival h2 {
+  position: relative;
+  margin: calc(var(--u) * 2) 0 calc(var(--u) * 12);
+  font: 600 clamp(38px, 6.4vw, 118px) / 1 var(--title);
+  color: #f8efd9;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.7), 0 0 calc(var(--u) * 36) rgba(0, 0, 0, 0.75);
+}
+
+.arrival h2::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--u) * -9);
+  width: min(38vw, calc(var(--u) * 520));
+  height: 1px;
+  translate: -50% 0;
+  background: linear-gradient(90deg, transparent, var(--gold) 22% 78%, transparent);
+}
+
+.arrival p {
+  margin: calc(var(--u) * 6) 0 0;
+  font-size: calc(var(--u) * 18);
+  color: #ddd2b6;
+}
+
+.arrival.show > * {
+  animation: name-card var(--time, 3s) ease both;
+  animation-delay: 0.45s;
+}
+
+.arrival.show h2 { animation-delay: 0.6s; }
+.arrival.show p { animation-delay: 0.8s; }
+
+@keyframes name-card {
+  0% { opacity: 0; transform: translateY(calc(var(--u) * 10)); }
+  18% { opacity: 1; transform: none; }
+  72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* The words that end a duel. */
+.verdict {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  height: clamp(130px, 25vh, 300px);
+  translate: 0 -54%;
+  background: linear-gradient(180deg, transparent, rgba(6, 5, 4, 0.76) 26% 74%, transparent);
+  opacity: 0;
+}
+
+.verdict.show {
+  animation: verdict-band 4.1s ease both;
+}
+
+.verdict h2 {
+  position: relative;
+  margin: 0;
+  font: 600 clamp(40px, 7vw, 132px) / 1 var(--title);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.verdict.show h2 {
+  animation: verdict-words 4.1s cubic-bezier(0.1, 0.5, 0.3, 1) both;
+}
+
+/* A blurred copy spreads behind the words like light. */
+.verdict h2::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  filter: blur(calc(var(--u) * 9));
+  opacity: 0.8;
+}
+
+.verdict.show h2::before {
+  animation: verdict-glow 3.6s ease-out both;
+}
+
+/* A lost duel is told more briefly: the next try waits behind it. */
+.verdict[data-tone='fallen'].show,
+.verdict[data-tone='fallen'].show h2 {
+  animation-duration: 3.1s;
+}
+
+.verdict[data-tone='felled'] h2 { color: #f6dfa0; }
+.verdict[data-tone='felled'] h2::before { color: #ffb938; }
+.verdict[data-tone='fallen'] h2 { color: #a92b22; }
+.verdict[data-tone='fallen'] h2::before { color: #7c120c; opacity: 0.6; }
+
+@keyframes verdict-band {
+  0% { opacity: 0; }
+  16% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes verdict-words {
+  from { transform: scale(0.93); }
+  to { transform: scale(1.03); }
+}
+
+@keyframes verdict-glow {
+  0% { transform: scale(1); opacity: 0; }
+  22% { opacity: 1; }
+  100% { transform: scale(1.1, 1.24); opacity: 0.16; }
+}
+
+/* --- Smaller windows, less motion --------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .foe {
+    bottom: calc(var(--u) * 212);
+    width: 86vw;
+    margin-left: -43vw;
+  }
+  .prompt { --above: 280; }
+  .duel-links { display: none; }
+}
+
+@media (max-height: 560px) {
+  .belt { --slot: calc(var(--u) * 46); }
+  .toast { top: 9vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vitals.struck,
+  .lock.critical i,
+  .verdict.show h2,
+  .verdict.show h2::before,
+  .foe-sum.show {
+    animation: none;
+  }
+}

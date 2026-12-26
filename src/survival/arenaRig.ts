@@ -5,29 +5,47 @@ const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 const SENSITIVITY = 0.0024
-const MIN_PITCH = -0.38
+const MIN_PITCH = -0.32
 const MAX_PITCH = 1.15
-const DEFAULT_PITCH = 0.42
+/** Low enough to keep the horizon, the coral and the boss's head in the picture. */
+const DEFAULT_PITCH = 0.2
 
-const FOLLOW_DISTANCE = 7.2
+const FOLLOW_DISTANCE = 6.5
 const AIM_DISTANCE = 3.4
 const FOLLOW_FOV = 50
 const AIM_FOV = 58
-const SHOULDER_OFFSET = 0.78
+const SHOULDER_OFFSET = 1.05
 const PIVOT_HEIGHT = 1.38
+/** The view sinks a little with a rolling hero. */
+const ROLL_DIP = 0.16
 const MIN_BOOM = 0.7
 const GROUND_CLEARANCE = 0.35
+/** The view looks a little higher than the boom points, so the hero stands in the lower third. */
+const LOOK_UP = 0.075
+/** Lowest place of the hero's feet: share of the way from the middle to the bottom edge. */
+const FEET_LOW = 0.68
 
 const FOLLOW_ALIGN_RATE = 2.6
 const FOLLOW_MIN_SPEED = 0.15
 const FOLLOW_FACING_LIMIT = Math.PI * 0.24
 const MANUAL_LOOK_HOLD = 1.1
 
-const LOCK_YAW_RATE = 7.5
-const LOCK_BLEND_RATE = 10
-const LOCK_LOOK_BIAS = 0.42
+/** Stiffness of the spring that turns the locked camera towards the boss. */
+const LOCK_YAW_SPRING = 8.5
+/** Fastest turn of the locked camera, when a boss charges past or blinks away (rad/s). */
+const LOCK_TURN_LIMIT = 5
+/** Stiffness of the spring that carries the gaze along with the boss. */
+const LOCK_GAZE_SPRING = 18
+const LOCK_BLEND_RATE = 5
+const LOCK_LOOK_BIAS = 0.5
+/** Close to a locked boss the camera steps aside, so the hero does not hide it (radians). */
+const LOCK_ORBIT = 0.46
+const LOCK_ORBIT_FAR = 0.1
+/** Extra height and distance in the same situation. */
+const LOCK_RISE = 0.13
+const LOCK_ROOM = 0.8
 
-const ZOOM_MIN = 3.6
+const ZOOM_MIN = 3.4
 const ZOOM_MAX = 12
 const ZOOM_PER_PIXEL = 0.01
 const ZOOM_SMOOTH_RATE = 12
@@ -74,8 +92,10 @@ function clearBoom(origin: THREE.Vector3, target: THREE.Vector3): number {
 
 /** Creates the boss-arena third-person camera rig with lock-on framing. */
 export function createArenaRig() {
-  const camera = new THREE.PerspectiveCamera(FOLLOW_FOV, 1, 0.12, 220)
+  const camera = new THREE.PerspectiveCamera(FOLLOW_FOV, 1, 0.16, 900)
   let pitch = DEFAULT_PITCH
+  let smoothPitch = DEFAULT_PITCH
+  let yawVelocity = 0
   let shoulderSide = 1
   let aimBlend = 0
   let lockBlend = 0
@@ -83,18 +103,26 @@ export function createArenaRig() {
   let zoomDistance = FOLLOW_DISTANCE
   let zoomTarget = FOLLOW_DISTANCE
   let aoeZoom = 0
+  /** 1 next to a locked boss, 0 far away. */
+  let near = 0
   let ready = false
   let mode: RigMode = 'orbit'
   let manualLook = 0
   const focus = new THREE.Vector3()
   const pivot = new THREE.Vector3()
   const lookAt = new THREE.Vector3()
+  const lockSpot = new THREE.Vector3()
+  const lockDrift = new THREE.Vector3()
+  const lockGap = new THREE.Vector3()
+  let watching = false
   const desired = new THREE.Vector3()
 
   const rig = {
     camera,
     yaw: 0,
     lockOn: false,
+    /** Field of view before kicks and sprinting; cameraFx.ts applies it. */
+    fov: FOLLOW_FOV,
     get mode(): RigMode {
       return mode
     },
@@ -122,7 +150,8 @@ export function createArenaRig() {
     reset(): void {
       rig.yaw = 0
       rig.lockOn = false
-      pitch = DEFAULT_PITCH
+      pitch = smoothPitch = DEFAULT_PITCH
+      yawVelocity = 0
       shoulderSide = 1
       aimBlend = 0
       lockBlend = 0
@@ -130,10 +159,10 @@ export function createArenaRig() {
       zoomDistance = FOLLOW_DISTANCE
       zoomTarget = FOLLOW_DISTANCE
       aoeZoom = 0
+      near = 0
       manualLook = 0
       ready = false
-      camera.fov = FOLLOW_FOV
-      camera.updateProjectionMatrix()
+      rig.fov = FOLLOW_FOV
     },
     update(
       dt: number,
@@ -155,13 +184,25 @@ export function createArenaRig() {
       if (hasTarget && lockTarget) {
         const tx = lockTarget.x - state.x
         const tz = lockTarget.z - state.z
-        if (Math.hypot(tx, tz) > 0.2) {
+        const away = Math.hypot(tx, tz)
+        if (away > 0.2) {
           const targetYaw = Math.atan2(tx, -tz)
           if (snap) {
             rig.yaw = targetYaw
+            yawVelocity = 0
           } else {
-            const diff = wrap(targetYaw - rig.yaw)
-            rig.yaw = wrap(rig.yaw + diff * (1 - Math.exp(-LOCK_YAW_RATE * step)))
+            // Critically damped, so the view starts and stops turning gently. Close to
+            // the boss it turns more slowly, or a single step would whip it around.
+            const k = LOCK_YAW_SPRING * (0.55 + 0.45 * clamp((away - 1.2) / 3, 0, 1))
+            let gap = wrap(rig.yaw - targetYaw)
+            // Behind the camera both ways round are as long: carry on the way it turns.
+            if (Math.abs(gap) > 2.4 && yawVelocity * gap > 0.5) gap -= Math.sign(gap) * Math.PI * 2
+            const most = (2 * LOCK_TURN_LIMIT) / k
+            const diff = clamp(gap, -most, most)
+            const pull = (yawVelocity + k * diff) * step
+            const fade = Math.exp(-k * step)
+            yawVelocity = (yawVelocity - k * pull) * fade
+            rig.yaw = wrap(rig.yaw - diff + (diff + pull) * fade)
           }
         }
       } else if (
@@ -175,6 +216,8 @@ export function createArenaRig() {
           rig.yaw = wrap(rig.yaw + diff * (1 - Math.exp(-FOLLOW_ALIGN_RATE * step)))
         }
       }
+      if (!hasTarget) yawVelocity = 0
+      smoothPitch = snap ? pitch : smoothPitch + (pitch - smoothPitch) * (1 - Math.exp(-30 * step))
 
       const desiredAim = state.aiming ? 1 : 0
       aimBlend = snap
@@ -187,6 +230,10 @@ export function createArenaRig() {
         ? desiredLock
         : lockBlend + (desiredLock - lockBlend) * (1 - Math.exp(-LOCK_BLEND_RATE * step))
       const lockWeight = clamp(lockBlend, 0, 1)
+      const gap = hasTarget && lockTarget ? Math.hypot(lockTarget.x - state.x, lockTarget.z - state.z) : 99
+      const wantNear = hasTarget ? 1 - clamp((gap - 2.6) / 7, 0, 1) : near
+      near = snap ? wantNear : near + (wantNear - near) * (1 - Math.exp(-2.4 * step))
+      const orbit = shoulderSide * lockWeight * (1 - aim) * (LOCK_ORBIT_FAR + (LOCK_ORBIT - LOCK_ORBIT_FAR) * near)
 
       if (snap) zoomDistance = zoomTarget
       else {
@@ -205,29 +252,31 @@ export function createArenaRig() {
       const rz = Math.sin(rig.yaw)
 
       const targetFocusX = state.x
-      const targetFocusY = state.y + PIVOT_HEIGHT
+      const targetFocusY = state.y + PIVOT_HEIGHT - (state.dodging ? ROLL_DIP : 0)
       const targetFocusZ = state.z
       if (snap) {
         focus.set(targetFocusX, targetFocusY, targetFocusZ)
       } else {
-        const k = 1 - Math.exp(-14 * step)
+        // Hops and landings should not rock the picture as much as steps do.
+        const k = 1 - Math.exp(-13 * step)
         focus.x += (targetFocusX - focus.x) * k
-        focus.y += (targetFocusY - focus.y) * k
+        focus.y += (targetFocusY - focus.y) * (1 - Math.exp(-7 * step))
         focus.z += (targetFocusZ - focus.z) * k
       }
 
       pivot.copy(focus)
       pivot.y += 0.18
 
-      const baseDistance = FOLLOW_DISTANCE + (AIM_DISTANCE - FOLLOW_DISTANCE) * aim + aoeZoom
+      const baseDistance = FOLLOW_DISTANCE + (AIM_DISTANCE - FOLLOW_DISTANCE) * aim + aoeZoom + LOCK_ROOM * lockWeight * (1 - aim)
       const distance = baseDistance * (zoomDistance / FOLLOW_DISTANCE)
       const side = shoulderSide * SHOULDER_OFFSET * aim
-      const back = distance * Math.cos(pitch)
-      const lift = distance * Math.sin(pitch)
+      const tilt = smoothPitch + LOCK_RISE * lockWeight * near * (1 - aim)
+      const back = distance * Math.cos(tilt)
+      const lift = distance * Math.sin(tilt)
       desired.set(
-        pivot.x - fx * back + rx * side,
+        pivot.x - Math.sin(rig.yaw - orbit) * back + rx * side,
         pivot.y + lift,
-        pivot.z - fz * back + rz * side,
+        pivot.z + Math.cos(rig.yaw - orbit) * back + rz * side,
       )
 
       const clear = clearBoom(pivot, desired)
@@ -255,25 +304,47 @@ export function createArenaRig() {
       const minY = arenaHeight(camera.position.x, camera.position.z) + GROUND_CLEARANCE
       if (camera.position.y < minY) camera.position.y = minY
 
-      const fov = FOLLOW_FOV + (AIM_FOV - FOLLOW_FOV) * aim
-      if (Math.abs(camera.fov - fov) > 1e-4) {
-        camera.fov = fov
-        camera.updateProjectionMatrix()
-      }
+      rig.fov = FOLLOW_FOV + (AIM_FOV - FOLLOW_FOV) * aim
 
-      const lookAhead = 1.9
+      // Where to look: slightly above the hero, pulled towards a locked boss.
+      const ahead = 6 - 2 * aim
+      const lookUp = LOOK_UP * (1 - clamp((smoothPitch - 0.35) / 0.5, 0, 1)) * (1 - aim * 0.6)
+      const reach = Math.hypot(camera.position.x - focus.x, camera.position.z - focus.z) + ahead
+      const drop = Math.atan2(camera.position.y - focus.y, reach - ahead) - lookUp
       lookAt.set(
-        focus.x + fx * lookAhead + rx * side * 0.45,
-        focus.y - 0.1 + aim * 0.05,
-        focus.z + fz * lookAhead + rz * side * 0.45,
+        focus.x + fx * ahead + rx * side * 0.45,
+        camera.position.y - Math.tan(clamp(drop, -1.3, 1.3)) * reach,
+        focus.z + fz * ahead + rz * side * 0.45,
       )
 
-      if (hasTarget && lockTarget && lockWeight > 1e-4) {
-        const bias = LOCK_LOOK_BIAS * lockWeight
-        lookAt.x += (lockTarget.x - lookAt.x) * bias
-        lookAt.y += (lockTarget.y - lookAt.y) * bias
-        lookAt.z += (lockTarget.z - lookAt.z) * bias
+      if (hasTarget && lockTarget) {
+        lockGap.copy(lockSpot)
+        lockSpot.set(lockTarget.x, lockTarget.y + 0.35, lockTarget.z)
+        if (snap || !watching) lockDrift.set(0, 0, 0)
+        else {
+          // The gaze has weight too: a boss that blinks away does not jerk the picture.
+          lockGap.sub(lockSpot)
+          const fade = Math.exp(-LOCK_GAZE_SPRING * step)
+          const pull = lockDrift.addScaledVector(lockGap, LOCK_GAZE_SPRING)
+          lockSpot.addScaledVector(lockGap, fade).addScaledVector(pull, step * fade)
+          // Velocity after the step, from the same closed form as the turn above.
+          lockDrift.multiplyScalar(1 - LOCK_GAZE_SPRING * step).addScaledVector(lockGap, -LOCK_GAZE_SPRING).multiplyScalar(fade)
+        }
       }
+      watching = hasTarget
+      if (lockWeight > 1e-3) {
+        const bias = LOCK_LOOK_BIAS * lockWeight
+        lookAt.lerp(lockSpot, bias)
+      }
+
+      // Never let the hero sink behind the lower edge.
+      const reachNow = Math.hypot(lookAt.x - camera.position.x, lookAt.z - camera.position.z)
+      const toFeet = Math.atan2(
+        camera.position.y - (focus.y - PIVOT_HEIGHT),
+        Math.hypot(camera.position.x - focus.x, camera.position.z - focus.z),
+      )
+      const lowest = toFeet - Math.atan(Math.tan((rig.fov * Math.PI) / 360) * FEET_LOW)
+      if (aim < 0.5) lookAt.y = Math.min(lookAt.y, camera.position.y - Math.tan(clamp(lowest, -1.3, 1.3)) * reachNow)
 
       camera.lookAt(lookAt)
       camera.updateMatrixWorld()

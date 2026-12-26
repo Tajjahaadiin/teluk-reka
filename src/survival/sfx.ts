@@ -1,348 +1,500 @@
-import type { CombatEvent } from './types.ts'
+import type { SoundName } from './sound/bank.ts'
+import { createMixer, createStore, type Lasting, type Mixer, type Play, type Stock, type Store } from './sound/mixer.ts'
+import { createMusic, type Mood } from './sound/music.ts'
+import type { AttackKind, BossState, CombatEvent, Projectile, WeaponId } from './types.ts'
+
+/**
+ * Decides what is heard. Every sound is synthesised by a worker while the game
+ * loads; this file picks the right one for each blow, step and menu, and places
+ * it left or right, near or far. Without Web Audio the game simply stays silent.
+ */
+
+export type MenuSound = Extract<SoundName, `ui${string}` | 'lockOn' | 'grace'>
+export type Ground = 'stone' | 'sand' | 'water'
 
 export type SfxEvent =
   | CombatEvent
-  | { type: 'swing'; comboStep: number }
-  | { type: 'spin' }
-  | { type: 'telegraph' }
+  | { type: 'swing'; kind: AttackKind | 'spin'; step: 0 | 1 | 2; weapon: WeaponId; hitIn: number }
+  | { type: 'step'; ground: Ground; speed: number }
+  | { type: 'leap' }
+  | { type: 'land'; ground: Ground; speed: number }
+  | { type: 'guard' }
+  | { type: 'draw'; weapon: WeaponId }
+  | { type: 'drink' }
+  | { type: 'ready' }
+  | { type: 'roar'; size: number }
+  | { type: 'verdict'; scene: 'felled' | 'fallen' }
+  | { type: 'menu'; sound: MenuSound }
+
+/** What the sound has to know in every frame. */
+export interface SoundFrame {
+  mood: Mood
+  map: number
+  /** The duel goes on: nothing is paused and no menu is open. */
+  running: boolean
+  weapon: WeaponId
+  /** How far the held attack is charged, 0 when there is none. */
+  charge: number
+  camera: { readonly x: number; readonly z: number }
+  yaw: number
+  boss: BossState
+  /** Height of the boss. */
+  size: number
+  projectiles: readonly Projectile[]
+}
 
 export interface SfxController {
   readonly muted: boolean
+  /** Opens the sound card, which can take a sixth of a second; best done behind the loader. */
+  prepare(): void
   toggleMute(): boolean
   play(event: SfxEvent): void
-  updateMusic(dt: number, active: boolean, phase: 1 | 2): void
+  /** Call once per frame, also while menus are open. */
+  follow(frame: SoundFrame): void
 }
 
-/**
- * Pure Web Audio API procedural SFX synthesizer.
- * Lazily creates its `AudioContext` on the first sound call and degrades cleanly
- * when Web Audio is unavailable (e.g. headless tests or restricted environments).
- */
-export function createSfx(): SfxController {
-  let isMuted = false
-  let ctx: AudioContext | null = null
-  let master: GainNode | null = null
-  let noiseBuffer: AudioBuffer | null = null
-  let musicAccum = 0
-  let musicStep = 0
+/** What the blows of the seven rulers leave behind; their shadows share it. */
+const BLASTS: readonly SoundName[] = ['blastTide', 'blastBolt', 'blastMagma', 'blastPrism', 'blastReactor', 'blastGale', 'blastVoid']
+const SHRILL = new Set([1, 3, 5])
+/** Special attacks in which the boss turns into a grinding wheel. */
+const WHEELS = new Set<string>(['shell_spin', 'reactor_ricochet'])
 
-  function ensureContext(): { ctx: AudioContext; master: GainNode; noise: AudioBuffer } | null {
-    if (isMuted) return null
+/** A swing: its sound, where in it the air is loudest, and how fast and loud it is played. */
+type Swing = readonly [SoundName, number, number, number]
+const SWINGS: Record<Exclude<WeaponId, 'pulse_blaster'>, Record<AttackKind, readonly Swing[]>> = {
+  fists: {
+    light: [['swingFist', 0.118, 1.08, 1], ['swingFist', 0.118, 0.96, 1.1], ['swingFist', 0.118, 0.74, 1.5]],
+    dash: [['thrust', 0.285, 1.15, 0.9]],
+    heavy: [['swingHeavy', 0.265, 1.25, 0.85]],
+    plunge: [['dive', 0.8, 2.2, 0.35]],
+    critical: [['thrust', 0.285, 0.92, 1.2]],
+  },
+  pulse_spear: {
+    light: [['swingSpear', 0.182, 1.04, 1], ['swingSpear', 0.182, 0.94, 1.05], ['swingHeavy', 0.265, 1, 1]],
+    dash: [['thrust', 0.285, 1.02, 1.05]],
+    heavy: [['thrust', 0.285, 0.86, 1.3]],
+    plunge: [['dive', 0.8, 2, 0.4]],
+    critical: [['thrust', 0.285, 0.82, 1.35]],
+  },
+}
+const HITS: Record<WeaponId, SoundName> = { fists: 'hitFist', pulse_spear: 'hitSpear', pulse_blaster: 'hitBolt' }
+const STEPS: Record<Ground, SoundName> = { stone: 'stepStone', sand: 'stepSand', water: 'stepWater' }
+
+const MUTED_KEY = 'teluk-reka:muted'
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value))
+
+function remembered(): boolean {
+  try {
+    return localStorage.getItem(MUTED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function openContext(): AudioContext | null {
+  const Context = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!Context) return null
+  try {
+    return new Context({ latencyHint: 'interactive', sampleRate: 44100 })
+  } catch {
     try {
-      const AudioCtor =
-        typeof globalThis !== 'undefined'
-          ? (globalThis.AudioContext ??
-              (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
-          : undefined
-      if (!AudioCtor) return null
-      if (!ctx) {
-        ctx = new AudioCtor()
-        master = ctx.createGain()
-        master.gain.value = 0.28
-        master.connect(ctx.destination)
-
-        const len = Math.floor(ctx.sampleRate * 0.5)
-        noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate)
-        const data = noiseBuffer.getChannelData(0)
-        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1
-      }
-      if (ctx.state === 'suspended') {
-        void ctx.resume().catch(() => {})
-      }
-      if (!master || !noiseBuffer) return null
-      return { ctx, master, noise: noiseBuffer }
+      return new Context()
     } catch {
       return null
     }
   }
+}
 
-  function playTone(
-    audio: { ctx: AudioContext; master: GainNode },
-    type: OscillatorType,
-    startFreq: number,
-    endFreq: number,
-    duration: number,
-    gainPeak: number,
-    delay = 0,
-  ) {
-    const t0 = audio.ctx.currentTime + delay
-    const osc = audio.ctx.createOscillator()
-    const gain = audio.ctx.createGain()
-    osc.type = type
-    osc.frequency.setValueAtTime(Math.max(20, startFreq), t0)
-    if (endFreq !== startFreq) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration)
-    }
-    gain.gain.setValueAtTime(0.0001, t0)
-    gain.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.015, duration * 0.2))
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
-    osc.connect(gain)
-    gain.connect(audio.master)
-    osc.start(t0)
-    osc.stop(t0 + duration + 0.02)
+/** Has every sound rendered in the background. */
+function openWorkshop(store: Store) {
+  try {
+    const worker = new Worker(new URL('./sound/foundry.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = ({ data }: MessageEvent<Stock>) => store.add(data)
+  } catch {
+    // No worker, no sound; the duel does not need it.
+  }
+}
+
+/** Turns what happens in the duel into sounds. Works on any mixing desk, so a test can listen in. */
+function createConductor(mixer: Mixer) {
+  const music = createMusic(mixer)
+  let frame: SoundFrame | null = null
+  let bossState = 'intro'
+  let bossStep = 0
+  let bossPhase = 1
+  let newest = -1
+  let beamLeft = 0
+  /** Waves that belong to a sound of their own. */
+  let skipWave = false
+  let steps = 0
+  let ready = false
+  let holding: Lasting | null = null
+  let grinding: Lasting | null = null
+  let beam: Lasting | null = null
+  let sea: Lasting | null = null
+  let wind: Lasting | null = null
+  let storm: Lasting | null = null
+
+  const ruler = () => (frame?.map ?? 0) % 7
+  const { play } = mixer
+
+  /** The same sound, but from where it happens. */
+  function there(name: SoundName, x: number, z: number, options: Play = {}) {
+    if (!frame) return play(name, options)
+    const dx = x - frame.camera.x
+    const dz = z - frame.camera.z
+    const distance = Math.hypot(dx, dz)
+    const right = dx * Math.cos(frame.yaw) + dz * Math.sin(frame.yaw)
+    play(name, {
+      ...options,
+      loud: (options.loud ?? 1) / (1 + Math.max(0, distance - 5) / 15),
+      pan: (options.pan ?? 0) + (0.75 * right) / (distance + 2.5),
+      echo: (options.echo ?? 1) * (1 + Math.min(1, distance / 22)),
+    })
   }
 
-  function playNoise(
-    audio: { ctx: AudioContext; master: GainNode; noise: AudioBuffer },
-    filterType: BiquadFilterType,
-    startFreq: number,
-    endFreq: number,
-    q: number,
-    duration: number,
-    gainPeak: number,
-    delay = 0,
-  ) {
-    const t0 = audio.ctx.currentTime + delay
-    const src = audio.ctx.createBufferSource()
-    src.buffer = audio.noise
-    const filter = audio.ctx.createBiquadFilter()
-    filter.type = filterType
-    filter.Q.value = q
-    filter.frequency.setValueAtTime(Math.max(40, startFreq), t0)
-    if (endFreq !== startFreq) {
-      filter.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + duration)
-    }
-    const gain = audio.ctx.createGain()
-    gain.gain.setValueAtTime(0.0001, t0)
-    gain.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.018, duration * 0.25))
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
-    src.connect(filter)
-    filter.connect(gain)
-    gain.connect(audio.master)
-    src.start(t0)
-    src.stop(t0 + duration + 0.02)
+  function fromBoss(name: SoundName, options: Play = {}) {
+    if (frame) there(name, frame.boss.x, frame.boss.z, options)
   }
 
-  function playSwing(audio: { ctx: AudioContext; master: GainNode; noise: AudioBuffer }, comboStep: number) {
-    const step = Math.max(0, Math.min(2, comboStep))
-    const base = 480 + step * 170
-    playNoise(audio, 'bandpass', base, base * 0.45, 2.2, 0.14, 0.42)
-    playTone(audio, 'triangle', 260 + step * 75, 130 + step * 30, 0.11, 0.24)
+  /** Big bosses sound lower. */
+  const depth = (size = frame?.size ?? 2.6) => clamp(Math.pow(2.5 / Math.max(1.2, size), 0.55), 0.7, 1.25)
+
+  function roar(size: number, loud: number) {
+    fromBoss(SHRILL.has(ruler()) ? 'roarShrill' : 'roarDeep', { loud, speed: depth(size), echo: 1.2 })
   }
 
-  function playSpin(audio: { ctx: AudioContext; master: GainNode; noise: AudioBuffer }) {
-    playNoise(audio, 'bandpass', 340, 1050, 2.6, 0.28, 0.5)
-    playTone(audio, 'triangle', 190, 410, 0.15, 0.26)
-    playTone(audio, 'triangle', 410, 150, 0.16, 0.22, 0.13)
-  }
-
-  function play(event: SfxEvent) {
-    if (isMuted) return
-    const audio = ensureContext()
-    if (!audio) return
-    try {
-      switch (event.type) {
-        case 'swing':
-          playSwing(audio, event.comboStep)
-          break
-        case 'spin':
-          playSpin(audio)
-          break
-        case 'slash':
-          if (event.spin) playSpin(audio)
-          else playSwing(audio, event.comboStep)
-          break
-        case 'telegraph':
-          playTone(audio, 'triangle', 240, 480, 0.18, 0.22)
-          playTone(audio, 'sine', 480, 620, 0.1, 0.14, 0.1)
-          break
-        case 'hit':
-          playTone(audio, 'sine', 155, 46, 0.13, 0.6)
-          playNoise(audio, 'highpass', 1800, 900, 1.2, 0.06, 0.35)
-          if (event.crit) {
-            playTone(audio, 'sine', 980, 1180, 0.12, 0.28)
-            playTone(audio, 'triangle', 1480, 1760, 0.15, 0.22, 0.03)
-          }
-          if (event.execution) {
-            playTone(audio, 'triangle', 587.33, 880, 0.18, 0.32, 0)
-            playTone(audio, 'sine', 1174.66, 1760, 0.28, 0.28, 0.04)
-            playTone(audio, 'sine', 1760, 2349.32, 0.32, 0.2, 0.08)
-          }
-          break
-        case 'staggerBreak':
-          playTone(audio, 'sine', 130, 32, 0.45, 0.58)
-          playTone(audio, 'triangle', 190, 48, 0.36, 0.35)
-          playNoise(audio, 'highpass', 3200, 1400, 2.2, 0.22, 0.36)
-          playTone(audio, 'triangle', 1318.5, 1975.5, 0.16, 0.26, 0)
-          playTone(audio, 'sine', 1760, 2637, 0.24, 0.28, 0.04)
-          playTone(audio, 'sine', 2349.3, 3136, 0.32, 0.22, 0.09)
-          break
-        case 'muzzle':
-          if (event.charged) {
-            playTone(audio, 'sawtooth', 720, 110, 0.22, 0.34)
-            playTone(audio, 'triangle', 440, 85, 0.24, 0.3, 0.02)
-            playTone(audio, 'sine', 1280, 260, 0.18, 0.24)
-            playNoise(audio, 'bandpass', 1800, 420, 2.0, 0.16, 0.28)
-          } else {
-            playTone(audio, 'sawtooth', 940, 210, 0.11, 0.22)
-            playTone(audio, 'sine', 620, 180, 0.09, 0.18)
-          }
-          break
-        case 'dodgeDust':
-          playNoise(audio, 'bandpass', 780, 260, 1.8, 0.15, 0.34)
-          break
-        case 'heal':
-          playTone(audio, 'sine', 523.25, 523.25, 0.14, 0.26)
-          playTone(audio, 'sine', 783.99, 783.99, 0.24, 0.3, 0.09)
-          break
-        case 'shockwave':
-          playTone(audio, 'sine', 115, 32, 0.36, 0.68)
-          playNoise(audio, 'lowpass', 320, 90, 1.0, 0.28, 0.38)
-          break
-        case 'enrage':
-          playTone(audio, 'sawtooth', 140, 64, 0.45, 0.32)
-          playTone(audio, 'sawtooth', 146, 68, 0.45, 0.28)
-          playNoise(audio, 'bandpass', 420, 180, 2.0, 0.42, 0.32)
-          break
-        case 'playerHit':
-          playTone(audio, 'sawtooth', 170, 52, 0.17, 0.42)
-          playNoise(audio, 'bandpass', 900, 320, 1.4, 0.1, 0.36)
-          break
-        case 'perfectDodge':
-          playTone(audio, 'triangle', 740, 1174, 0.11, 0.24, 0)
-          playTone(audio, 'sine', 1174, 1568, 0.16, 0.22, 0.06)
-          break
-        case 'shieldBlock':
-          playTone(audio, 'triangle', 420, 260, 0.14, 0.28, 0)
-          playNoise(audio, 'bandpass', 1800, 900, 2.4, 0.1, 0.22)
-          break
-        case 'perfectParry':
-          playTone(audio, 'triangle', 880, 1760, 0.14, 0.3, 0)
-          playTone(audio, 'sine', 1320, 2200, 0.22, 0.26, 0.05)
-          playNoise(audio, 'bandpass', 2400, 1200, 2.5, 0.12, 0.2)
-          break
-        case 'rangedDeflect':
-          playTone(audio, 'sine', 1650, 2400, 0.11, 0.28)
-          playTone(audio, 'triangle', 2200, 3100, 0.08, 0.16, 0.015)
-          playNoise(audio, 'bandpass', 3600, 5200, 4.5, 0.07, 0.22)
-          break
-        case 'rangedShieldBreak':
-          playTone(audio, 'sine', 140, 38, 0.34, 0.52)
-          playNoise(audio, 'highpass', 3400, 1600, 2.4, 0.22, 0.34)
-          playTone(audio, 'triangle', 1046.5, 1567.98, 0.18, 0.24, 0)
-          playTone(audio, 'sine', 1567.98, 2093.0, 0.26, 0.26, 0.04)
-          playTone(audio, 'sine', 2093.0, 2637.02, 0.3, 0.2, 0.08)
-          break
-        case 'ammoEmpty':
-          playTone(audio, 'square', 260, 120, 0.05, 0.18)
-          break
-        case 'bossSkill': {
-          const sid = event.skillId
-          if (sid === 'vortex') {
-            playNoise(audio, 'bandpass', 320, 1100, 3.0, 0.38, 0.28)
-            playTone(audio, 'sine', 180, 420, 0.35, 0.2, 0)
-          } else if (sid === 'blitz') {
-            playTone(audio, 'sawtooth', 620, 1480, 0.14, 0.22, 0)
-            playTone(audio, 'sawtooth', 880, 1760, 0.14, 0.2, 0.11)
-          } else if (sid === 'quake') {
-            playTone(audio, 'sine', 95, 34, 0.38, 0.42, 0)
-            playNoise(audio, 'lowpass', 360, 120, 1.5, 0.32, 0.35)
-          } else if (sid === 'nova') {
-            playTone(audio, 'triangle', 520, 1040, 0.22, 0.22, 0)
-            playTone(audio, 'sine', 780, 1560, 0.26, 0.2, 0.08)
-          } else if (sid === 'shell_spin') {
-            playTone(audio, 'sawtooth', 120, 380, 0.34, 0.26, 0)
-            playNoise(audio, 'bandpass', 600, 1400, 2.2, 0.28, 0.22)
-          } else if (sid === 'divebomb') {
-            playTone(audio, 'sine', 980, 220, 0.38, 0.26, 0)
-            playNoise(audio, 'bandpass', 1800, 420, 1.8, 0.32, 0.25)
-          } else {
-            // cataclysm
-            playTone(audio, 'sawtooth', 110, 48, 0.48, 0.34, 0)
-            playTone(audio, 'triangle', 330, 165, 0.42, 0.24, 0.08)
-            playNoise(audio, 'lowpass', 480, 140, 1.8, 0.4, 0.32)
-          }
-          break
-        }
-        case 'victory':
-          playTone(audio, 'triangle', 523.25, 523.25, 0.16, 0.28, 0)
-          playTone(audio, 'triangle', 659.25, 659.25, 0.16, 0.28, 0.11)
-          playTone(audio, 'triangle', 783.99, 783.99, 0.34, 0.34, 0.22)
-          break
-        case 'defeat':
-          playTone(audio, 'triangle', 440, 415, 0.22, 0.28, 0)
-          playTone(audio, 'triangle', 349.23, 330, 0.22, 0.26, 0.18)
-          playTone(audio, 'triangle', 293.66, 240, 0.38, 0.3, 0.36)
-          break
-      }
-    } catch {
-      // Ignore Web Audio scheduling failures in constrained browsers
-    }
-  }
-
-  function toggleMute(): boolean {
-    isMuted = !isMuted
-    if (master && ctx) {
-      try {
-        master.gain.setValueAtTime(isMuted ? 0 : 0.28, ctx.currentTime)
-      } catch {
-        // Ignore
-      }
-    }
-    return isMuted
-  }
-
-  function updateMusic(dt: number, active: boolean, phase: 1 | 2): void {
-    if (!active) {
-      musicAccum = 0
-      musicStep = 0
+  function swing({ kind, step, weapon, hitIn }: Extract<SfxEvent, { type: 'swing' }>) {
+    if (kind === 'spin') {
+      play('whirl', { loud: weapon === 'pulse_blaster' ? 0.7 : 1 })
       return
     }
-    if (isMuted || !ctx || !master || !noiseBuffer || ctx.state !== 'running') return
-    const safeDt = Number.isFinite(dt) ? Math.min(0.05, Math.max(0, dt)) : 0
-    const bpm = phase === 2 ? 142 : 116
-    const stepDuration = 60 / bpm / 4
-    musicAccum += safeDt
-    if (musicAccum < stepDuration) return
-    musicAccum %= stepDuration
+    if (weapon === 'pulse_blaster') return
+    const moves = SWINGS[weapon][kind]
+    const [name, peak, speed, loud] = moves[Math.min(step, moves.length - 1)]
+    // The air is loudest in the moment the blow lands.
+    const fit = Math.max(speed, hitIn > 0.02 ? peak / hitIn : speed)
+    play(name, { at: Math.max(0, hitIn - peak / fit), speed: Math.min(fit, speed * 1.9), loud })
+  }
 
-    const audio = { ctx, master, noise: noiseBuffer }
-    const step = musicStep
-    musicStep = (musicStep + 1) % 16
+  function hit(event: Extract<CombatEvent, { type: 'hit' }>) {
+    const loud = event.heavy ? 1.15 : 1
+    there(HITS[frame?.weapon ?? 'fists'], event.x, event.z, { loud, speed: event.heavy ? 0.88 : 1 })
+    if (event.execution) {
+      there('execution', event.x, event.z)
+      mixer.duck(0.75, 1.5)
+    } else if (event.heavy) {
+      there('weight', event.x, event.z)
+    }
+    if (event.crit && !event.execution) there('keen', event.x, event.z)
+  }
 
-    // D-minor / Dorian nautical motif
-    const bassFreqs = [73.42, 73.42, 87.31, 65.41] // D2, D2, F2, C2
-    const arpFreqs = [293.66, 349.23, 440.0, 523.25, 440.0, 392.0, 349.23, 329.63]
-    const barRoot = bassFreqs[Math.floor(step / 4) % bassFreqs.length]
+  function wave(radius: number, x: number, z: number) {
+    const { boss } = frame!
+    const special = boss.attackKind === boss.config.uniqueSkill.id
+    // The king of the abyss leaves his place before he strikes.
+    if (boss.state === 'telegraph') {
+      there('warp', x, z)
+      return
+    }
+    const wheel = WHEELS.has(boss.attackKind) && boss.state === 'execute'
+    const size = clamp(radius / 5.2, 0.55, 1.2)
+    there('slam', x, z, { loud: wheel ? 0.4 : size * (special ? 0.85 : 1), speed: clamp(Math.pow(5 / radius, 0.4), 0.82, 1.3) * depth() ** 0.5 })
+    if (special) there(BLASTS[ruler()], x, z, { loud: size * (wheel ? 0.35 : 0.8), speed: depth() ** 0.5 })
+  }
 
-    try {
-      if (phase === 1) {
-        if (step % 4 === 0 || step === 14) {
-          playTone(audio, 'sine', barRoot, barRoot * 0.98, 0.22, 0.08)
-          playTone(audio, 'triangle', barRoot * 2, barRoot * 1.98, 0.16, 0.035)
+  function happen(event: SfxEvent) {
+    switch (event.type) {
+      case 'swing':
+        swing(event)
+        break
+      case 'hit':
+        hit(event)
+        break
+      case 'muzzle':
+        play(event.charged ? 'shotHeavy' : 'shot')
+        break
+      case 'ammoEmpty':
+        play('dry')
+        break
+      case 'ready':
+        play('ready')
+        break
+      case 'slash':
+        if (event.spin) skipWave = true
+        if (event.kind === 'plunge') {
+          play('weight', { loud: 1.1, speed: 0.92 })
+          play('land')
         }
-        if (step === 2 || step === 6 || step === 10 || step === 14) {
-          const note = arpFreqs[Math.floor(step / 2) % arpFreqs.length]
-          playTone(audio, 'sine', note, note, 0.2, 0.05)
-        }
-      } else {
-        // Phase 2 (Enraged): driving bassline + sharper arpeggio + snare-like noise tick
-        if (step % 2 === 0 || step === 11 || step === 15) {
-          const driveFreq = step === 11 || step === 15 ? barRoot * 1.5 : barRoot
-          playTone(audio, 'sawtooth', driveFreq, driveFreq * 0.96, 0.11, 0.08)
-          playTone(audio, 'sine', driveFreq, driveFreq * 0.98, 0.12, 0.07)
-        }
-        if (step === 0 || step === 2 || step === 4 || step === 5 || step === 8 || step === 10 || step === 12 || step === 13 || step === 15) {
-          const note = arpFreqs[step % arpFreqs.length] * (step >= 12 ? 1.5 : 1)
-          playTone(audio, 'triangle', note, note * 0.99, 0.1, 0.055)
-        }
-        if (step === 4 || step === 12) {
-          playNoise(audio, 'highpass', 1900, 3800, 1.4, 0.06, 0.07)
-        } else if (step % 4 === 2) {
-          playNoise(audio, 'highpass', 4200, 6200, 1.8, 0.03, 0.035)
-        }
+        break
+
+      case 'step': {
+        const fast = clamp((event.speed - 2) / 5, 0, 1)
+        play(STEPS[event.ground], { loud: 0.6 + 0.6 * fast, speed: 1.05 - 0.09 * fast, pan: steps % 2 ? 0.07 : -0.07 })
+        steps += 1
+        if (Math.random() < 0.3 + 0.4 * fast) play('gear', { loud: 0.6 + 0.5 * fast })
+        break
       }
-    } catch {
-      // Ignore Web Audio scheduling failures
+      case 'leap':
+        play('leap')
+        break
+      case 'land':
+        if (event.speed < 2.5) break
+        play('land', { loud: clamp(event.speed / 8, 0.45, 1.3), speed: event.speed > 9 ? 0.86 : 1 })
+        if (event.ground !== 'stone') play(STEPS[event.ground], { loud: 2 })
+        break
+      case 'dodgeDust':
+        play(event.escape ? 'slip' : 'roll', { speed: event.escape ? 0.9 : 1 })
+        if (!event.escape) play('gear', { at: 0.3 })
+        break
+      case 'perfectDodge':
+        play('mercy')
+        mixer.duck(0.55, 0.9)
+        break
+      case 'guard':
+        play('guard')
+        break
+      case 'shieldBlock':
+        play('block', { loud: clamp(0.75 + event.blocked / 60, 0.8, 1.2) })
+        break
+      case 'perfectParry':
+        play('parry')
+        mixer.duck(0.7, 1.1)
+        skipWave = true
+        break
+      case 'draw':
+        play('draw', { speed: event.weapon === 'pulse_spear' ? 0.94 : event.weapon === 'fists' ? 1.12 : 1.26, loud: event.weapon === 'fists' ? 0.75 : 1 })
+        break
+      case 'drink':
+        play('drink')
+        break
+      case 'heal':
+        play('heal')
+        break
+      case 'playerHit':
+        play('hurt', { loud: clamp(0.8 + event.damage / 60, 0.85, 1.35), speed: event.damage > 25 ? 0.9 : 1 })
+        if (event.damage > 25) {
+          mixer.daze(620, 1.1)
+          mixer.duck(0.5, 1)
+        }
+        break
+
+      case 'telegraph':
+        // The boss draws its breath in `follow`, where the length of it is known.
+        break
+      case 'bossSkill':
+        fromBoss('riser', { speed: 1.37 / Math.max(0.3, frame?.boss.telegraphDuration ?? 0.8), loud: 0.9 })
+        break
+      case 'shockwave':
+        if (skipWave) skipWave = false
+        else if (frame) wave(event.radius, event.x, event.z)
+        break
+      case 'impactBurst': {
+        const size = clamp((event.radius ?? 4) / 4.6, 0.4, 1.15)
+        there(BLASTS[(event.mapLevel - 1) % BLASTS.length], event.x, event.z, { loud: size, speed: size > 0.8 ? 0.94 : 1.15 })
+        if (size > 0.85) there('slam', event.x, event.z, { loud: 0.8 * size, speed: 0.95 })
+        break
+      }
+      case 'beamSweep':
+        if (event.active) beamLeft = 0.12
+        break
+      case 'staggerBreak':
+        there('stance', event.x, event.z)
+        fromBoss('groan', { at: 0.12, speed: depth(), loud: 0.9 })
+        mixer.duck(0.8, 1.7)
+        break
+      case 'rangedDeflect':
+        there('deflect', event.x, event.z)
+        break
+      case 'rangedShieldBreak':
+        there('shatter', event.x, event.z)
+        mixer.duck(0.5, 1)
+        skipWave = true
+        break
+      case 'enrage':
+        roar(frame?.size ?? 2.6, 1.15)
+        fromBoss('riser', { speed: 1.6, loud: 0.7 })
+        break
+      case 'roar':
+        roar(event.size, 1)
+        break
+      case 'victory':
+        fromBoss('dying', { speed: depth(), echo: 1.2 })
+        mixer.duck(0.9, 1.2)
+        break
+      case 'defeat':
+        play('land', { at: 0.7, loud: 1.1, speed: 0.8 })
+        break
+      case 'verdict':
+        play('gong', { speed: event.scene === 'felled' ? 1 : 0.8, loud: event.scene === 'felled' ? 1 : 0.9 })
+        break
+      case 'menu':
+        play(event.sound, {}, true)
+        break
+      case 'cameraFx':
+        break
     }
   }
+
+  /** What the boss does without an event of its own. */
+  function watchBoss(now: SoundFrame) {
+    const { boss } = now
+    const kind = boss.attackKind
+    if (boss.state !== bossState) {
+      if (boss.state === 'telegraph') {
+        // The breath is over exactly when the blow comes.
+        const length = Math.max(0.3, boss.telegraphDuration)
+        fromBoss('windup', { speed: 0.8 / length, loud: kind === 'barrage' ? 0.8 : 1 })
+        if (kind === 'vortex' || kind === 'maelstrom_orbit') fromBoss('maelstrom', { speed: kind === 'vortex' ? 1.35 : 1.05 })
+        if (kind === 'divebomb') {
+          fromBoss('lunge', { loud: 0.55, speed: 1.2 })
+          fromBoss('dive', { at: Math.max(0, length + 0.2 - 0.8) })
+        }
+      } else if (boss.state === 'execute') {
+        if (kind === 'dash' || kind === 'blitz') fromBoss('lunge', { speed: kind === 'blitz' ? 1.3 : 1 })
+        if (kind === 'quake' || kind === 'magma_fissure') fromBoss('quake', { loud: 0.85 })
+      }
+      bossState = boss.state
+      bossStep = boss.subStep
+    } else if (boss.state === 'execute' && boss.subStep !== bossStep) {
+      bossStep = boss.subStep
+      if (kind === 'blitz' || kind === 'maelstrom_orbit') fromBoss('lunge', { speed: 1.25, loud: 1.1 })
+      if (kind === 'thunder_iaijutsu') {
+        fromBoss('lunge', { speed: 1.4 })
+        if (bossStep === 2) fromBoss('thunder')
+      }
+      if (kind === 'crescent_strafe') {
+        if (bossStep < 5) fromBoss('swingHeavy', { loud: 1.2, speed: 1.15 })
+        else fromBoss('dive', { speed: 1.35 })
+      }
+      if (kind === 'abyssal_blink_slam' && bossStep === 1) fromBoss('warp')
+    }
+
+    let launched = 0
+    for (const shot of now.projectiles) {
+      if (shot.fromPlayer || shot.id <= newest) continue
+      launched += 1
+      newest = Math.max(newest, shot.id)
+    }
+    if (launched > 0) {
+      fromBoss('launch', { loud: clamp(0.6 + launched * 0.07, 0.65, 1.15) })
+      if (launched > 2) fromBoss('launch', { at: 0.05, loud: 0.6, speed: 0.86 })
+    }
+  }
+
+  function keep(current: Lasting | null, name: SoundName, wanted: boolean, loud: number, speed: number, pan = 0): Lasting | null {
+    if (wanted) {
+      current ??= mixer.last(name)
+      current?.set(loud, speed, pan)
+      return current
+    }
+    current?.end(0.22)
+    return null
+  }
+
+  function follow(now: SoundFrame, dt: number) {
+    const first = frame === null
+    frame = now
+    const { boss, running, charge } = now
+    // A new opponent, or the same one from the start.
+    if (first || boss.state === 'intro') {
+      bossState = boss.state
+      newest = now.projectiles.reduce((most, shot) => Math.max(most, shot.id), newest)
+    }
+    if (running) watchBoss(now)
+    skipWave = false
+
+    const fighting = running && now.mood === 'duel'
+    holding = keep(holding, 'holding', fighting && charge > 0.02, 0.35 + charge * 0.9, 0.8 + charge * 0.7)
+    if (!fighting || charge < 0.05) ready = false
+    else if (charge >= 1 && !ready) {
+      ready = true
+      play('ready')
+    }
+    grinding = keep(grinding, 'grinding', fighting && boss.state === 'execute' && WHEELS.has(boss.attackKind), 1, 0.9 + 0.2 * depth())
+    beamLeft = Math.max(0, beamLeft - dt)
+    beam = keep(beam, 'beam', fighting && beamLeft > 0, 1, 1)
+
+    // The place itself: calm water at first, a storm once the boss rages.
+    const wild = now.mood === 'duel' && boss.phase === 2 ? 1 : now.map >= 7 ? 0.4 : 0
+    const calm = now.mood === 'title' ? 1 : 0.8
+    sea ??= mixer.last('sea', true)
+    sea?.set(calm * (1 - 0.35 * wild))
+    wind ??= mixer.last('wind', true)
+    wind?.set(calm * (1 - 0.6 * wild))
+    storm ??= wild > 0 ? mixer.last('storm', true) : null
+    storm?.set(wild)
+
+    if (now.mood !== 'title') bossPhase = boss.phase
+    else bossPhase = 1
+    music.follow(now.mood, now.map, bossPhase as 1 | 2)
+    music.update()
+    mixer.veil(!running && (now.mood === 'duel' || now.mood === 'arrival') && boss.state !== 'dead')
+  }
+
+  return { play: happen, follow }
+}
+
+export function createSfx(): SfxController {
+  const store = createStore()
+  let muted = remembered()
+  let context: AudioContext | null = null
+  let mixer: Mixer | null = null
+  let conductor: ReturnType<typeof createConductor> | null = null
+  let last = 0
+  if (typeof Worker !== 'undefined' && typeof AudioBuffer !== 'undefined') openWorkshop(store)
+
+  function prepare() {
+    if (muted || context) return
+    context = openContext()
+    if (!context) return
+    mixer = createMixer(context, store)
+    conductor = createConductor(mixer)
+  }
+
+  /** Browsers only let a page make sound after a key or a click. */
+  function wake() {
+    if (muted || document.hidden || context?.state === 'running') return
+    prepare()
+    void context?.resume().catch(() => {})
+  }
+  for (const gesture of ['pointerdown', 'pointerup', 'keydown'] as const) addEventListener(gesture, wake, { capture: true, passive: true })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) void context?.suspend().catch(() => {})
+    else if (context) wake()
+  })
 
   return {
     get muted() {
-      return isMuted
+      return muted
     },
-    toggleMute,
-    play,
-    updateMusic,
+    prepare,
+    toggleMute() {
+      muted = !muted
+      try {
+        localStorage.setItem(MUTED_KEY, muted ? '1' : '0')
+      } catch {
+        // Private windows forget it; the switch still works.
+      }
+      if (muted) {
+        mixer?.volume(0)
+        setTimeout(() => {
+          if (muted) void context?.suspend().catch(() => {})
+        }, 260)
+      } else {
+        wake()
+        mixer?.volume(1)
+      }
+      return muted
+    },
+    play(event) {
+      if (!muted && context?.state === 'running') conductor?.play(event)
+    },
+    follow(frame) {
+      const now = performance.now()
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      if (!muted && context?.state === 'running') conductor?.follow(frame, dt)
+    },
   }
 }

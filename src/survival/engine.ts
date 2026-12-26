@@ -10,6 +10,7 @@ import {
 import {
   SPIN_SKILL,
   WEAPONS,
+  type AttackKind,
   type BossConfig,
   type BossId,
   type BossState,
@@ -53,6 +54,36 @@ const BARRAGE_PROJ_SPEED = 15.5
 const BARRAGE_PROJ_LIFE = 2.0
 const BARRAGE_PROJ_RADIUS = 0.4
 const PLAYER_HIT_RADIUS = 0.55
+// Bosses are heavy: a blow shoves them only part of the weapon's knockback.
+const BOSS_KNOCKBACK_SCALE = 0.4
+// Stamina comes back slowly for a moment after committing to an attack.
+const STAMINA_HOLD = 0.4
+const STAMINA_HOLD_REGEN = 0.3
+const CHARGED_SHOT_AMMO = 3
+
+/** Attack kinds next to the light combo; stamina, damage and reach are relative to the weapon. */
+const ATTACK_PROFILES: Record<Exclude<AttackKind, 'light'>, {
+  stamina: number
+  damage: number
+  stagger: number
+  reach: number
+  hitStop: number
+}> = {
+  dash: { stamina: 1.25, damage: 1.25, stagger: 15, reach: 0.35, hitStop: 0.045 },
+  heavy: { stamina: 1.9, damage: 1.7, stagger: 26, reach: 0.5, hitStop: 0.07 },
+  plunge: { stamina: 1.5, damage: 1.5, stagger: 26, reach: 0.1, hitStop: 0.065 },
+  critical: { stamina: 1, damage: 1.35, stagger: 0, reach: 0.9, hitStop: 0.09 },
+}
+
+export interface AttackOptions {
+  kind?: AttackKind
+  /** 0..1 hold time of a heavy attack. */
+  charge?: number
+  /** Combo step shown by the animation; keeps the blow in step with it. */
+  step?: 0 | 1 | 2
+  /** The caller paid with `commitAttack` and paces the blows itself. */
+  committed?: boolean
+}
 
 const RANK_ORDER: Record<RankGrade, number> = { S: 4, A: 3, B: 2, C: 1 }
 
@@ -213,6 +244,7 @@ export function createCombatEngine(options?: {
   const chargedProjectileIds = new Set<number>()
   let perfectDodgeUsed = false
   let hurtInvulnTimer = 0
+  let staminaHold = 0
 
   const state: CombatState = {
     mapIndex: initialMap,
@@ -458,6 +490,7 @@ export function createCombatEngine(options?: {
     attackCounter = 0
     perfectDodgeUsed = false
     hurtInvulnTimer = 0
+    staminaHold = 0
   }
 
   function resetProgress(): void {
@@ -650,7 +683,7 @@ export function createCombatEngine(options?: {
     boss.hp = Math.max(0, boss.hp - dmg)
     boss.hitFlash = 0.25
 
-    const kb = boss.armored ? knockback * 0.25 : knockback
+    const kb = knockback * BOSS_KNOCKBACK_SCALE * (boss.armored ? 0.25 : 1)
     const len = Math.hypot(dirX, dirZ)
     const nx = len > 1e-6 ? dirX / len : 0
     const nz = len > 1e-6 ? dirZ / len : -1
@@ -668,6 +701,9 @@ export function createCombatEngine(options?: {
       crit,
       ...(execution ? { execution: true } : {}),
       color,
+      dirX: nx,
+      dirZ: nz,
+      ...(damage >= 48 ? { heavy: true } : {}),
     })
 
     checkBossTransitions(events)
@@ -823,24 +859,45 @@ export function createCombatEngine(options?: {
     return 'hit'
   }
 
+  function attackCost(kind: AttackKind): number {
+    const cost = WEAPONS[state.equippedWeapon].staminaCost
+    return kind === 'light' ? cost : cost * ATTACK_PROFILES[kind].stamina
+  }
+
+  /**
+   * Pays for an attack when its wind-up starts. The blow itself is resolved later
+   * with `performAttack(..., { committed: true })`.
+   */
+  function commitAttack(kind: AttackKind): 'ok' | 'tired' | 'empty' {
+    const weapon = WEAPONS[state.equippedWeapon]
+    const cost = attackCost(kind)
+    if (state.status !== 'fighting' || state.stamina < Math.min(cost * 0.5, 12)) return 'tired'
+    if (weapon.ranged && state.blasterAmmo <= 0) return 'empty'
+    state.stamina = Math.max(0, state.stamina - cost)
+    staminaHold = STAMINA_HOLD
+    return 'ok'
+  }
+
   function performAttack(
     px: number,
     py: number,
     pz: number,
     dirX: number,
     dirZ: number,
+    options: AttackOptions = {},
   ): { performed: boolean; anim: 'punch' | 'attack' | 'combo'; hitStop: number; events: CombatEvent[] } {
     const weapon = WEAPONS[state.equippedWeapon]
+    const kind = options.kind ?? 'light'
+    const charge = Math.max(0, Math.min(1, Number.isFinite(options.charge) ? options.charge! : 0))
     if (
       state.status !== 'fighting' ||
-      state.attackCooldown > 0 ||
-      state.stamina < weapon.staminaCost * 0.5
+      (!options.committed && (state.attackCooldown > 0 || state.stamina < weapon.staminaCost * 0.5))
     ) {
       return { performed: false, anim: 'attack', hitStop: 0, events: [] }
     }
 
     const events: CombatEvent[] = []
-    state.stamina = Math.max(0, state.stamina - weapon.staminaCost)
+    if (!options.committed) state.stamina = Math.max(0, state.stamina - attackCost(kind))
     state.attackCooldown = weapon.cooldown
 
     const len = Math.hypot(dirX, dirZ)
@@ -854,17 +911,20 @@ export function createCombatEngine(options?: {
         state.attackCooldown = 0.22
         return { performed: false, anim: 'attack', hitStop: 0, events }
       }
-      state.blasterAmmo -= 1
-      const charged = blasterShotCount === 2
-      blasterShotCount = (blasterShotCount + 1) % 3
+      // A held shot spends up to three charges at once and hits for all of them.
+      const spent = kind === 'heavy' ? Math.min(CHARGED_SHOT_AMMO, state.blasterAmmo) : 1
+      state.blasterAmmo -= spent
+      const charged = kind === 'heavy' || blasterShotCount === 2
+      if (kind !== 'heavy') blasterShotCount = (blasterShotCount + 1) % 3
       const blasterMult = 1 + getCosmeticBuffs().blasterDmgPct
-      const projDamage = (charged ? weapon.damage * 1.5 : weapon.damage) * blasterMult
-      const projRadius = charged ? BLASTER_CHARGED_RADIUS : BLASTER_PROJ_RADIUS
+      const shotMult = kind === 'heavy' ? spent * (0.9 + 0.55 * charge) : charged ? 1.5 : 1
+      const projDamage = weapon.damage * shotMult * blasterMult
+      const projRadius = kind === 'heavy' ? 0.7 : charged ? BLASTER_CHARGED_RADIUS : BLASTER_PROJ_RADIUS
       const projColor = charged ? BLASTER_CHARGED_COLOR : weapon.slashColor
       const mx = px + nx * 0.8
       const my = py + 1.0
       const mz = pz + nz * 0.8
-      const offsets = hasRelic('storg_prism') ? [-0.35, 0.35] : [0]
+      const offsets = hasRelic('storg_prism') && kind !== 'heavy' ? [-0.35, 0.35] : [0]
       const perpX = -nz
       const perpZ = nx
       for (const offset of offsets) {
@@ -896,11 +956,16 @@ export function createCombatEngine(options?: {
       return { performed: true, anim: 'attack', hitStop: 0, events }
     }
 
-    const stepIdx: 0 | 1 | 2 = state.comboTimer > 0 ? state.comboStep : 0
+    const stepIdx: 0 | 1 | 2 =
+      kind !== 'light' ? 2 : options.step ?? (state.comboTimer > 0 ? state.comboStep : 0)
     const anim: 'punch' | 'attack' | 'combo' =
       stepIdx === 0 ? 'punch' : stepIdx === 1 ? 'attack' : 'combo'
-    const mult = stepIdx === 0 ? 1.0 : stepIdx === 1 ? 1.1 : 1.35
-    const crit = stepIdx === 2
+    const profile = kind === 'light' ? null : ATTACK_PROFILES[kind]
+    const mult = profile
+      ? profile.damage + (kind === 'heavy' ? charge : 0)
+      : stepIdx === 0 ? 1.0 : stepIdx === 1 ? 1.1 : 1.35
+    const crit = profile ? kind === 'critical' || charge >= 0.98 : stepIdx === 2
+    const reach = weapon.range + (profile?.reach ?? 0) + (kind === 'heavy' ? charge * 0.6 : 0)
 
     if (stepIdx === 2) {
       state.comboStep = 0
@@ -918,7 +983,9 @@ export function createCombatEngine(options?: {
       yaw,
       comboStep: stepIdx,
       color: weapon.slashColor,
-      range: weapon.range,
+      range: reach,
+      ...(kind === 'light' ? {} : { kind }),
+      ...(charge > 0 ? { charge } : {}),
     })
 
     const boss = state.boss
@@ -930,8 +997,8 @@ export function createCombatEngine(options?: {
     let hitStop = 0
     if (
       boss.state !== 'dead' &&
-      dist <= weapon.range + boss.config.radius &&
-      (dot >= 0.15 || dist <= boss.config.radius + 1.0)
+      dist <= reach + boss.config.radius &&
+      (kind === 'plunge' || dot >= 0.15 || dist <= boss.config.radius + 1.0)
     ) {
       const kbX = dist > 1e-6 ? dx : nx
       const kbZ = dist > 1e-6 ? dz : nz
@@ -939,8 +1006,9 @@ export function createCombatEngine(options?: {
       const execMult = wasStaggered ? 2.5 : 1.0
       const meleeMult = 1 + getCosmeticBuffs().meleeDmgPct
       const hitApplied = damageBoss(
-        weapon.damage * mult * execMult * meleeMult,
-        weapon.knockback,
+        // An execution already multiplies the damage, so a held blow adds little on top.
+        weapon.damage * (wasStaggered ? Math.min(mult, 1.6) : mult) * execMult * meleeMult,
+        weapon.knockback * (kind === 'heavy' ? 1.5 + charge : 1),
         kbX,
         kbZ,
         crit || wasStaggered,
@@ -951,7 +1019,9 @@ export function createCombatEngine(options?: {
       if (hitApplied) {
         rechargeBlaster(2)
         shatterRangedShieldIfActive(events)
-        hitStop = resolveExecutionOrStagger(wasStaggered, stepIdx === 2 ? 22 : 10, crit ? 0.05 : 0.025, events)
+        const stagger = profile ? profile.stagger + (kind === 'heavy' ? charge * 24 : 0) : stepIdx === 2 ? 22 : 10
+        const stop = profile ? profile.hitStop + charge * 0.04 : crit ? 0.05 : 0.025
+        hitStop = resolveExecutionOrStagger(wasStaggered, stagger, stop, events)
       }
     }
 
@@ -1051,6 +1121,7 @@ export function createCombatEngine(options?: {
     state.invulnTimer = Math.max(0, state.invulnTimer - dt)
     state.parryTimer = Math.max(0, state.parryTimer - dt)
     hurtInvulnTimer = Math.max(0, hurtInvulnTimer - dt)
+    staminaHold = Math.max(0, staminaHold - dt)
 
     if (state.comboTimer > 0) {
       state.comboTimer -= dt
@@ -1068,7 +1139,8 @@ export function createCombatEngine(options?: {
     } else if (!dodging) {
       const regenRate =
         STAMINA_REGEN_PER_SEC * (hasRelic('mantorg_wing') ? 1.3 : 1) * (1 + getCosmeticBuffs().staminaRegenPct)
-      state.stamina = Math.min(state.maxStamina, state.stamina + regenRate * dt)
+      const hold = staminaHold > 0 ? STAMINA_HOLD_REGEN : 1
+      state.stamina = Math.min(state.maxStamina, state.stamina + regenRate * hold * dt)
     }
 
     if (boss.state !== 'staggered' && boss.state !== 'dead') {
@@ -1964,6 +2036,11 @@ export function createCombatEngine(options?: {
     return events
   }
 
+  /** Seconds during which blows pass over the hero, for example while knocked down. */
+  function grantGrace(seconds: number): void {
+    if (Number.isFinite(seconds)) hurtInvulnTimer = Math.max(hurtInvulnTimer, seconds)
+  }
+
   function getPlayerPull(px: number, pz: number): [number, number] {
     const boss = state.boss
     if (state.status !== 'fighting' || boss.state !== 'telegraph' || boss.attackKind !== 'vortex') {
@@ -1993,8 +2070,10 @@ export function createCombatEngine(options?: {
     triggerDodge,
     startShield,
     setShielding,
+    commitAttack,
     performAttack,
     performSpin,
+    grantGrace,
     getPlayerPull,
     step,
     save,

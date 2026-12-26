@@ -5,98 +5,104 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Teluk Reka · Cyborg Conquest</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1f2e'/%3E%3Cpolygon points='16,4 27,16 16,28 5,16' fill='none' stroke='%234de8d0' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%23ffd166'/%3E%3C/svg%3E">
+  <link rel="preload" href="/src/survival/fonts/cormorant-sc-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/src/adventure/style.css">
   <link rel="stylesheet" href="/src/survival/style.css">
 </head>
 <body class="on-main-menu">
-<!-- Boot Loading Screen (immediate render before WebGL ready) -->
+<!-- Shown at once, before the 3D picture is ready -->
 <div id="boot-loader" class="boot-loader" role="status" aria-live="polite">
   <div class="boot-loader-inner">
-    <div class="boot-emblem" aria-hidden="true"><span>◇</span></div>
-    <div class="boot-eyebrow">TELUK REKA</div>
-    <h1 class="boot-title">CYBORG CONQUEST</h1>
+    <div class="boot-eyebrow">Teluk Reka</div>
+    <h1 class="boot-title">Cyborg Conquest</h1>
     <div class="boot-bar-track"><i id="boot-bar-fill" class="boot-bar-fill"></i></div>
-    <p id="boot-status" class="boot-status">Memuat Arena &amp; Shader 3D...</p>
+    <p id="boot-status" class="boot-status">Memuat arena</p>
   </div>
 </div>
 
-<!-- Asymmetric Cinematic Title Screen (left scrim over bright live 3D Hero-Boss diorama) -->
-<section id="main-menu" class="title-screen" aria-label="Menu Utama Teluk Reka" hidden>
+<!-- Title screen over the living arena -->
+<section id="main-menu" class="title-screen" aria-label="Menu utama Teluk Reka" hidden>
   <div class="title-scrim" aria-hidden="true"></div>
 
   <div class="title-left">
-    <div class="title-brand">
-      <span class="title-eyebrow">◇ TELUK REKA · 14 MAP EDITION</span>
-      <h1 class="title-logo">
-        <span class="logo-top">CYBORG</span>
-        <span class="logo-accent">CONQUEST</span>
-      </h1>
-      <p class="title-tagline">Taklukkan 14 penguasa biota cyborg di pesisir hingga jurang overclock.</p>
-    </div>
-
-    <div class="title-progress-pill" id="title-progress-pill">
-      <div class="title-progress-text" id="menu-progress">✓ 0/14 Wilayah Direbut · 0 Relic Aktif</div>
-      <div class="title-progress-track">
-        <i class="title-progress-fill" id="menu-progress-fill" style="transform: scaleX(0)"></i>
-      </div>
-    </div>
+    <header class="title-brand">
+      <span class="title-eyebrow">Teluk Reka</span>
+      <h1 class="title-logo">Cyborg Conquest</h1>
+      <p class="title-tagline">Taklukkan 14 penguasa biota cyborg, dari pesisir hingga jurang overclock.</p>
+    </header>
 
     <nav class="title-actions" aria-label="Menu utama">
-      <button id="menu-btn-play" type="button" class="title-btn primary">⚔ Mulai Duel — Map 1</button>
-      <button id="menu-btn-maps" type="button" class="title-btn secondary">🗺 Pilih Wilayah (1–14)</button>
-      <button id="menu-btn-wardrobe" type="button" class="title-btn secondary">✦ Loker &amp; Koleksi</button>
-      <a href="/studio.html" class="title-btn secondary">🎨 3D Boss Studio</a>
-      <button id="menu-btn-audio" type="button" class="title-btn audio-pill">🔊 Audio: Aktif</button>
+      <button id="menu-btn-play" type="button" class="title-btn primary">Mulai duel</button>
+      <button id="menu-btn-maps" type="button" class="title-btn">Pilih wilayah</button>
+      <button id="menu-btn-wardrobe" type="button" class="title-btn">Loker dan koleksi</button>
+      <a href="/studio.html" class="title-btn">Studio bos 3D</a>
+      <button id="menu-btn-audio" type="button" class="title-btn">Suara menyala</button>
     </nav>
+
+    <div class="title-progress">
+      <div class="title-progress-text" id="menu-progress">0 dari 14 wilayah direbut, 0 relic aktif</div>
+      <div class="title-progress-track"><i class="title-progress-fill" id="menu-progress-fill" style="transform: scaleX(0)"></i></div>
+    </div>
   </div>
 
   <div class="title-keybinds" aria-label="Ringkasan kontrol">
-    <span><kbd>WASD</kbd> Gerak</span>
-    <span><kbd>LMB</kbd> Kombo</span>
-    <span><kbd>RMB</kbd> Shield/Parry</span>
-    <span><kbd>V</kbd> Putar 360°</span>
-    <span><kbd>T</kbd> Lock-On</span>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> jalan</span>
+    <span><kbd data-space="roll">Spasi</kbd><kbd data-space="jump">Ctrl</kbd> berguling</span>
+    <span><kbd>Klik kiri</kbd> serang</span>
+    <span><kbd>R</kbd> serangan berat</span>
+    <span><kbd>Klik kanan</kbd> perisai dan tangkis</span>
+    <span><kbd>T</kbd> kunci bos</span>
   </div>
 </section>
 
 <main class="adventure">
   <canvas id="world" tabindex="0" aria-label="Arena duel bos cyborg Teluk Reka"></canvas>
 
-  <header class="sector">
-    <span class="mark" aria-hidden="true">◇</span>
-    <strong>TELUK REKA</strong>
-    <span class="sector-dot" aria-hidden="true">·</span>
-    <span id="camera-mode" class="camera-mode" aria-live="polite">BEBAS</span>
-  </header>
-
-  <div id="reticle" class="reticle" aria-hidden="true">
+  <div id="reticle" class="reticle" aria-hidden="true" hidden>
     <span></span>
   </div>
 
   <div id="pause" class="pause" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
     <div class="pause-card">
-      <span class="mark" aria-hidden="true">◈</span>
-      <h2 id="pause-title">Jeda</h2>
-      <p>Kalahkan 14 bos cyborg penjaga wilayah (Map 1–7 Normal & Map 8–14 Rage Overclock) dan bebaskan Teluk Reka.</p>
-      <div class="keys" aria-label="Peta kontrol pertarungan">
-        <div><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Gerak</span></div>
-        <div><span><kbd>Shift</kbd> / <kbd>Space</kbd> / <kbd>Ctrl</kbd></span><span>Lari / Lompat / Dodge</span></div>
-        <div><span><kbd>2× WASD</kbd></span><span>Dash Cepat / Escape Backflip</span></div>
-        <div><span><kbd>Klik Kanan (Tahan / Tap)</kbd></span><span>Energy Shield / Perfect Parry</span></div>
-        <div><span><kbd>Klik Kiri</kbd> / <kbd>F</kbd></span><span>Serang Kombo</span></div>
-        <div><span><kbd>V</kbd></span><span>Putar 360°</span></div>
-        <div><span><kbd>1</kbd>–<kbd>3</kbd></span><span>Senjata</span></div>
-        <div><span><kbd>E</kbd></span><span>Heal</span></div>
-        <div><span><kbd>T</kbd></span><span>Lock-On Boss</span></div>
-        <div><span><kbd>N</kbd></span><span>Peta Wilayah</span></div>
-        <div><span><kbd>L</kbd></span><span>Loker &amp; Koleksi</span></div>
-        <div><span><kbd>M</kbd></span><span>Audio</span></div>
-        <div><span><kbd>C</kbd> / <kbd>Q</kbd></span><span>Kamera</span></div>
-        <div><span><kbd>Esc</kbd></span><span>Jeda</span></div>
+      <div class="pause-menu">
+        <h2 id="pause-title">Jeda</h2>
+        <button id="resume" type="button">Lanjutkan</button>
+        <button id="quality" type="button">Gambar: tinggi</button>
+        <button id="space-key" type="button">Spasi: berguling</button>
+        <button id="btn-main-menu" type="button">Menu utama</button>
+        <button id="reset" type="button" class="danger">Hapus progres</button>
       </div>
-      <button id="reset" type="button" class="danger">Reset Progres Wilayah</button>
-      <button id="btn-main-menu" type="button" class="secondary">Menu Utama</button>
-      <button id="resume" type="button">Lanjutkan</button>
+      <div class="keys" aria-label="Daftar tombol">
+        <section>
+          <h3>Bergerak</h3>
+          <div><span>Jalan</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
+          <div><span>Berguling<span data-space="roll">, tahan untuk lanjut lari</span></span><span><kbd data-space="roll">Spasi</kbd><kbd>Ctrl</kbd><kbd data-space="jump">X</kbd></span></div>
+          <div><span>Lari</span><span><kbd>Shift</kbd></span></div>
+          <div><span>Lompat</span><span><kbd data-space="jump">Spasi</kbd><kbd>C</kbd></span></div>
+          <div><span>Salto mundur</span><span><kbd>S</kbd><kbd>S</kbd></span></div>
+        </section>
+        <section>
+          <h3>Menyerang</h3>
+          <div><span>Serangan ringan, tahan untuk kombo</span><span><kbd>Klik kiri</kbd><kbd>F</kbd></span></div>
+          <div><span>Serangan berat, tahan untuk isi tenaga</span><span><kbd>R</kbd></span></div>
+          <div><span>Terjang dari udara</span><span><kbd>C</kbd><kbd>F</kbd></span></div>
+          <div><span>Putar 360°</span><span><kbd>V</kbd></span></div>
+          <div><span>Ganti senjata</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span></div>
+        </section>
+        <section>
+          <h3>Bertahan</h3>
+          <div><span>Perisai</span><span><kbd>Klik kanan</kbd></span></div>
+          <div><span>Tangkis: ketuk tepat sebelum kena</span><span><kbd>Klik kanan</kbd></span></div>
+          <div><span>Minum ramuan</span><span><kbd>E</kbd></span></div>
+        </section>
+        <section>
+          <h3>Pandangan dan menu</h3>
+          <div><span>Kunci bos</span><span><kbd>T</kbd></span></div>
+          <div><span>Ganti bahu, mode kamera</span><span><kbd>Q</kbd><kbd>K</kbd></span></div>
+          <div><span>Peta, loker</span><span><kbd>N</kbd><kbd>L</kbd></span></div>
+          <div><span>Suara, jeda</span><span><kbd>M</kbd><kbd>Esc</kbd></span></div>
+        </section>
+      </div>
     </div>
   </div>
 </main>

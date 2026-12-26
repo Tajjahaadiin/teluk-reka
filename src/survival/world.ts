@@ -7,21 +7,19 @@ import { createMantorg } from '../character/mantorg.ts'
 import { createPenyorg } from '../character/penyorg.ts'
 import { createRageBoss } from '../character/Ragebosses.ts'
 import { createStorg } from '../character/storg.ts'
-import { arenaHeight } from './arena.ts'
-import { getProjectileShapeGeometries } from './skillShaders.ts'
-import type { BossConfig, BossId, BossState, Projectile } from './types.ts'
+import { createBodyLook } from './effects/body.ts'
+import type { BossConfig, BossId, BossState } from './types.ts'
 
 export interface BossWorld {
   root: THREE.Group
+  /** Height of the middle and the top of the current boss above its position. */
+  readonly size: { middle: number; top: number }
+  /** Where the body is drawn; it trails the rules when they move it in leaps. */
+  readonly place: { readonly x: number; readonly y: number; readonly z: number }
   loadBoss(config: BossConfig): void
-  sync(
-    boss: BossState,
-    projectiles: readonly Projectile[],
-    time: number,
-    sun: THREE.DirectionalLight,
-    hemi: THREE.HemisphereLight,
-    fog: THREE.Fog,
-  ): void
+  /** The boss rears up and shows its strength for a second. */
+  roar(): void
+  sync(boss: BossState, time: number): void
 }
 
 interface BossRig {
@@ -39,6 +37,12 @@ function wrapRageBoss(id: Parameters<typeof createRageBoss>[0]): BossRig {
   }
 }
 
+const ROAR_SECONDS = 1.05
+/** A body never moves faster than this; what the rules skip is made up at `LAG_RATE` (m/s, 1/s). */
+const SWOOP_SPEED = 26
+const LEAP_SPEED = 20
+const LAG_RATE = 18
+
 const BOSS_FACTORIES: Record<BossId, () => BossRig> = {
   badorg: createBadorg,
   koiorg: createKoiorg,
@@ -54,15 +58,6 @@ const BOSS_FACTORIES: Record<BossId, () => BossRig> = {
   rage_penyorg: () => wrapRageBoss('rage_penyorg'),
   rage_mantorg: () => wrapRageBoss('rage_mantorg'),
   rage_gurtorg: () => wrapRageBoss('rage_gurtorg'),
-}
-
-interface ProjectileMeshSlot {
-  group: THREE.Group
-  coreMesh: THREE.Mesh
-  coreMat: THREE.MeshBasicMaterial
-  haloMat: THREE.MeshBasicMaterial
-  trailMesh: THREE.Mesh
-  trailMat: THREE.MeshBasicMaterial
 }
 
 function disposeObjectTree(node: THREE.Object3D) {
@@ -95,98 +90,23 @@ export function createBossWorld(): BossWorld {
   bossPivot.name = 'BossPivot'
   root.add(bossPivot)
 
-  // Tilted torso-height Phase-2 / Stagger energy rings (keeps floor 100% clean for telegraphs!)
-  const auraGroup = new THREE.Group()
-  auraGroup.name = 'BossEnrageAura'
-  auraGroup.visible = false
-  const auraOuterMat = new THREE.MeshBasicMaterial({
-    color: 0xff7b42,
-    transparent: true,
-    opacity: 0.78,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
-  const auraInnerMat = new THREE.MeshBasicMaterial({
-    color: 0xffe066,
-    transparent: true,
-    opacity: 0.56,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
-  const auraOuter = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.045, 10, 40), auraOuterMat)
-  auraOuter.rotation.set(Math.PI * 0.38, 0, 0.25)
-  const auraInner = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.025, 8, 36), auraInnerMat)
-  auraInner.rotation.set(-Math.PI * 0.36, 0.3, -0.28)
-  auraGroup.add(auraOuter, auraInner)
-  root.add(auraGroup)
-
-  // 3D Boss Ranged Deflect Barrier (visible when boss.rangedShield is active)
-  const rangedShieldGroup = new THREE.Group()
-  rangedShieldGroup.name = 'BossRangedDeflectBarrier'
-  rangedShieldGroup.visible = false
-  const rangedShieldGeo = new THREE.IcosahedronGeometry(1, 1)
-  const rangedShieldShellMat = new THREE.MeshBasicMaterial({
-    color: 0x4de8ff,
-    transparent: true,
-    opacity: 0.22,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  })
-  const rangedShieldWireMat = new THREE.MeshBasicMaterial({
-    color: 0xa864ff,
-    wireframe: true,
-    transparent: true,
-    opacity: 0.52,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  })
-  const rangedShieldShell = new THREE.Mesh(rangedShieldGeo, rangedShieldShellMat)
-  const rangedShieldWire = new THREE.Mesh(rangedShieldGeo, rangedShieldWireMat)
-  rangedShieldWire.scale.setScalar(1.02)
-  rangedShieldGroup.add(rangedShieldShell, rangedShieldWire)
-  rangedShieldGroup.renderOrder = 6
-  root.add(rangedShieldGroup)
-
-  // Pooled glowing 3D projectile meshes (7 distinct shapes + additive streak trail)
-  const projGeos = getProjectileShapeGeometries()
-  const projHaloGeo = new THREE.SphereGeometry(1.48, 10, 8)
-  const projTrailGeo = new THREE.PlaneGeometry(0.68, 3.2)
-  projTrailGeo.rotateX(-Math.PI / 2)
-  projTrailGeo.translate(0, 0, -1.6)
-  const projectilePool: ProjectileMeshSlot[] = []
-  for (let i = 0; i < 48; i++) {
-    const group = new THREE.Group()
-    group.visible = false
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff })
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.34,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-    const trailMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    })
-    const coreMesh = new THREE.Mesh(projGeos.orb, coreMat)
-    const trailMesh = new THREE.Mesh(projTrailGeo, trailMat)
-    group.add(coreMesh, new THREE.Mesh(projHaloGeo, haloMat), trailMesh)
-    root.add(group)
-    projectilePool.push({ group, coreMesh, coreMat, haloMat, trailMesh, trailMat })
-  }
+  // Flash, glowing outline and dissolve of the whole body.
+  const look = createBodyLook()
+  /** Overlays that cannot dissolve and simply go out, and whether they shine on a living boss. */
+  let glows: { object: THREE.Object3D; shines: boolean }[] = []
+  /** Blows and dives move the boss at once; the body follows over a few frames. */
+  const lag = new THREE.Vector3()
+  const place = new THREE.Vector3()
+  const size = { middle: 1.2, top: 2.2 }
 
   let activeRig: BossRig | null = null
   let activeConfig: BossConfig | null = null
-  let appliedThemeMapIndex = -1
-  let deathProgress = 0
+  let deathTime = 0
+  let arrive = 0
+  /** Seconds left of a roar, and its strength right now. */
+  let roarTime = 0
+  let roaring = 0
+  let prevFlash = 0
   let lastSyncTime = 0
   let smoothPitch = 0
   let smoothRoll = 0
@@ -195,17 +115,12 @@ export function createBossWorld(): BossWorld {
   let smoothScaleY = 1
   let smoothScaleZ = 1
   let prevBossX = 0
+  let prevBossY = 0
   let prevBossZ = 0
   let prevBossYaw = 0
   let hasPrevPose = false
-  let phaseDarken = 0
-  const skyBlendTarget = new THREE.Color(0xffffff)
-  const duskTarget = new THREE.Color(0x263547)
-  const stormTarget = new THREE.Color(0x120816)
-  const baseFogColor = new THREE.Color(0xcff2f8)
-  const baseHemiColor = new THREE.Color(0xfff8ee)
 
-  function loadBoss(config: BossConfig) {
+  function build(config: BossConfig) {
     if (activeRig) {
       bossPivot.remove(activeRig.root)
       disposeObjectTree(activeRig.root)
@@ -213,21 +128,46 @@ export function createBossWorld(): BossWorld {
     }
     const rig = BOSS_FACTORIES[config.id]()
     rig.root.scale.setScalar(config.scale)
+    glows = []
     rig.root.traverse(obj => {
-      if (obj instanceof THREE.Mesh) {
-        obj.castShadow = true
+      const lit = obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial
+      if (lit) {
+        // Panes of light throw no shadow.
+        obj.castShadow = !obj.material.transparent
         obj.receiveShadow = true
+      } else if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Sprite) {
+        glows.push({ object: obj, shines: obj.visible })
       }
     })
+    look.patch(rig.root)
     bossPivot.rotation.set(0, 0, 0)
     bossPivot.position.set(0, 0, 0)
     bossPivot.add(rig.root)
+    rig.pose(config.poses.idle, 0)
+    bossPivot.updateMatrixWorld(true)
+    const box = new THREE.Box3()
+    const part = new THREE.Box3()
+    rig.root.traverse(obj => {
+      if (!(obj instanceof THREE.Mesh) || !(obj.material instanceof THREE.MeshStandardMaterial)) return
+      obj.geometry.computeBoundingBox()
+      box.union(part.copy(obj.geometry.boundingBox!).applyMatrix4(obj.matrixWorld))
+    })
+    size.top = box.max.y
+    size.middle = (Math.max(0, box.min.y) + box.max.y) / 2
 
     activeRig = rig
     activeConfig = config
-    appliedThemeMapIndex = -1
-    phaseDarken = 0
-    deathProgress = 0
+  }
+
+  function loadBoss(config: BossConfig) {
+    // Whoever stands there already only gets up again; a new body takes several frames to build.
+    if (activeConfig?.id !== config.id) build(config)
+    for (const { object, shines } of glows) object.visible = shines
+    deathTime = 0
+    arrive = 0
+    roarTime = roaring = 0
+    lag.set(0, 0, 0)
+    look.rimColor.setHex(config.accentColor)
     smoothPitch = 0
     smoothRoll = 0
     smoothBob = 0
@@ -235,26 +175,33 @@ export function createBossWorld(): BossWorld {
     smoothScaleY = 1
     smoothScaleZ = 1
     hasPrevPose = false
-    auraOuterMat.color.setHex(config.accentColor)
-    auraInnerMat.color.setHex(0x3ef2d6)
-    auraGroup.visible = false
-    rangedShieldGroup.visible = false
   }
 
-  function applyTheme(config: BossConfig, sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, fog: THREE.Fog) {
-    sun.color.setHex(config.sunColor)
-    sun.intensity = config.sunIntensity
-    baseFogColor.setHex(config.fogColor)
-    fog.color.copy(baseFogColor)
-    baseHemiColor.setHex(config.skyColor).lerp(skyBlendTarget, 0.35)
-    hemi.color.copy(baseHemiColor)
-    hemi.groundColor.setHex(config.fogColor)
-    hemi.intensity = Math.max(0.85, config.sunIntensity * 0.56)
-    appliedThemeMapIndex = config.mapIndex
+  /** Glow of the outline: gathering power, rage, or a stunned body. */
+  function outline(boss: BossState, time: number): number {
+    const { config } = boss
+    const basic = boss.attackKind === 'dash' || boss.attackKind === 'slam' || boss.attackKind === 'barrage'
+    if (boss.state === 'staggered') {
+      look.rimColor.setHex(0xffc24a)
+      return 1.1 + 0.5 * Math.sin(time * 9)
+    }
+    if (boss.state === 'telegraph') {
+      const p = boss.telegraphProgress
+      // Turns gold in the moment to parry or dodge.
+      look.rimColor.setHex(p >= 0.8 ? 0xffe2a0 : basic ? config.accentColor : config.uniqueSkill.color)
+      return p >= 0.8 ? 2.6 : p * p * 2.2 + (boss.phase === 2 ? 0.7 : 0)
+    }
+    look.rimColor.setHex(config.accentColor)
+    if (roaring > 0) return roaring * 2.4
+    if (boss.enrageFlash > 0) return 1 + boss.enrageFlash * 3
+    if (boss.armored) return 1.4
+    if (boss.state === 'execute') return basic ? 0.9 : 1.6
+    return boss.phase === 2 ? 0.7 : 0
   }
 
   function resolvePoseMode(boss: BossState): string {
     const { poses, isRage } = boss.config
+    if (roaring > 0.05 && boss.state === 'intro') return isRage ? 'rage_transform' : poses.enraged
     if (isRage) {
       if (boss.enrageFlash > 0.05) return 'rage_transform'
       switch (boss.state) {
@@ -291,63 +238,76 @@ export function createBossWorld(): BossWorld {
     }
   }
 
-  function sync(
-    boss: BossState,
-    projectiles: readonly Projectile[],
-    time: number,
-    sun: THREE.DirectionalLight,
-    hemi: THREE.HemisphereLight,
-    fog: THREE.Fog,
-  ) {
+  function sync(boss: BossState, time: number) {
     if (!activeRig || !activeConfig || activeConfig.id !== boss.config.id) {
       loadBoss(boss.config)
     }
-    if (appliedThemeMapIndex !== boss.config.mapIndex) {
-      applyTheme(boss.config, sun, hemi, fog)
-    }
-
     const dt = lastSyncTime > 0 ? Math.min(0.05, Math.max(0, time - lastSyncTime)) : 0
     lastSyncTime = time
-
-    // Smooth Phase-2 atmosphere darkening (Map 1-7 warm dusk, Map 8-14 storm darken)
-    const targetDark = boss.phase === 2 && boss.state !== 'dead' ? 1 : 0
-    phaseDarken += (targetDark - phaseDarken) * Math.min(1, dt * 2.2)
-    if (phaseDarken > 0.002) {
-      const isRageMap = Boolean(boss.config.isRage)
-      sun.intensity = boss.config.sunIntensity * (1 - phaseDarken * (isRageMap ? 0.25 : 0.18))
-      fog.color.copy(baseFogColor).lerp(isRageMap ? stormTarget : duskTarget, phaseDarken * (isRageMap ? 0.32 : 0.22))
-      hemi.color.copy(baseHemiColor).lerp(isRageMap ? stormTarget : duskTarget, phaseDarken * 0.22)
-    } else if (appliedThemeMapIndex === boss.config.mapIndex) {
-      sun.intensity = boss.config.sunIntensity
-      fog.color.copy(baseFogColor)
-      hemi.color.copy(baseHemiColor)
-    }
+    roarTime = Math.max(0, roarTime - dt)
+    roaring = Math.min(1, roarTime / 0.35, (ROAR_SECONDS - roarTime) / 0.12)
 
     if (activeRig) {
       activeRig.setRageIntensity?.(boss.phase === 2 ? 1.0 : 0.35)
       const mode = resolvePoseMode(boss)
       activeRig.pose(mode, time)
 
-      const hitPop = boss.hitFlash > 0 ? 1 + Math.min(0.12, boss.hitFlash * 0.6) : 1
+      const hitPop = boss.hitFlash > 0 ? 1 + Math.min(0.05, boss.hitFlash * 0.24) : 1
       const enragePop = boss.enrageFlash > 0 ? 1 + Math.sin(boss.enrageFlash * Math.PI * 4) * 0.06 : 1
 
+      const jumpX = boss.x - prevBossX
+      const jumpY = boss.y - prevBossY
+      const jumpZ = boss.z - prevBossZ
+      const jump = Math.hypot(jumpX, jumpZ)
+      if (hasPrevPose && dt > 0) {
+        const struck = boss.hitFlash > prevFlash && jump < 3
+        if (jump > 3.2 && boss.airLift <= 0) {
+          // It vanished and comes back in another place.
+          arrive = 1
+          lag.set(0, 0, 0)
+        } else {
+          const late = struck ? 1 : Math.max(0, 1 - (SWOOP_SPEED * dt) / Math.max(1e-4, jump))
+          const leap = THREE.MathUtils.clamp(jumpY, -LEAP_SPEED * dt, LEAP_SPEED * dt)
+          lag.set(lag.x - jumpX * late, lag.y - jumpY + leap, lag.z - jumpZ * late)
+        }
+      }
+      prevBossX = boss.x
+      prevBossY = boss.y
+      prevBossZ = boss.z
+      prevFlash = boss.hitFlash
+      lag.multiplyScalar(Math.exp(-LAG_RATE * dt))
+      place.set(boss.x, boss.y, boss.z).add(lag)
+      arrive = Math.max(0, arrive - dt * 3.4)
+
+      look.origin.set(boss.x, boss.y, boss.z)
+      look.flash = Math.min(1, boss.hitFlash * 4) ** 3 * 0.6
+      look.fade = arrive
+
       if (boss.state === 'dead') {
-        deathProgress = Math.min(1, deathProgress + dt * 1.15)
-        const sink = deathProgress * 0.45
-        bossPivot.position.set(boss.x, boss.y - sink, boss.z)
-        bossPivot.rotation.set(deathProgress * 0.85, boss.yaw, deathProgress * 0.42)
-        activeRig.root.scale.setScalar(boss.config.scale * Math.max(0.04, 1 - deathProgress * 0.9))
+        // It sinks to its knees, then breaks up into golden dust.
+        deathTime += dt
+        const fall = 1 - (1 - Math.min(1, deathTime / 0.9)) ** 3
+        const gone = THREE.MathUtils.clamp((deathTime - 0.3) / 2, 0, 1)
+        look.fade = gone
+        look.rim = 1.2 * (1 - gone)
+        look.rimColor.setHex(0xffc24a)
+        look.flash = Math.max(look.flash, Math.max(0, 1 - deathTime * 2.4))
+        bossPivot.position.set(place.x, place.y + smoothBob * (1 - fall) - fall * 0.4, place.z)
+        bossPivot.rotation.set(smoothPitch + (0.42 - smoothPitch) * fall, boss.yaw, smoothRoll + (0.2 - smoothRoll) * fall)
+        activeRig.root.scale.setScalar(boss.config.scale)
+        bossPivot.visible = gone < 1
+        for (const { object } of glows) object.visible = false
       } else {
-        deathProgress = 0
+        deathTime = 0
+        bossPivot.visible = true
+        look.rim = outline(boss, time)
         const safeStep = dt > 0 ? dt : 0.016
         let yawVel = 0
         let lateralVel = 0
         if (hasPrevPose && dt > 0) {
-          const dx = boss.x - prevBossX
-          const dz = boss.z - prevBossZ
-          if (Math.hypot(dx, dz) < 4) {
-            const vx = dx / dt
-            const vz = dz / dt
+          if (jump < 4) {
+            const vx = jumpX / dt
+            const vz = jumpZ / dt
             lateralVel = vx * Math.cos(boss.yaw) - vz * Math.sin(boss.yaw)
           }
           let dYaw = boss.yaw - prevBossYaw
@@ -355,8 +315,6 @@ export function createBossWorld(): BossWorld {
           while (dYaw < -Math.PI) dYaw += Math.PI * 2
           yawVel = THREE.MathUtils.clamp(dYaw / dt, -8, 8)
         }
-        prevBossX = boss.x
-        prevBossZ = boss.z
         prevBossYaw = boss.yaw
         hasPrevPose = true
 
@@ -557,6 +515,11 @@ export function createBossWorld(): BossWorld {
           targetSY = 0.88
           targetSX = 1.1
           targetSZ = 1.1
+        } else if (roaring > 0) {
+          targetPitch = -0.3 * roaring
+          targetSY = 1 + (0.12 + Math.sin(time * 46) * 0.02) * roaring
+          targetSX = targetSZ = 1 + 0.07 * roaring
+          hoverBob = 0.14 * roaring
         } else if (boss.state === 'recover') {
           targetPitch = 0.18
           targetSY = 1 + Math.sin(time * 7) * 0.06
@@ -572,82 +535,22 @@ export function createBossWorld(): BossWorld {
         smoothScaleZ = THREE.MathUtils.damp(smoothScaleZ, targetSZ, 14, safeStep)
 
         const baseScale = boss.config.scale * hitPop * enragePop
-        bossPivot.position.set(boss.x, boss.y + smoothBob, boss.z)
+        bossPivot.position.set(place.x, place.y + smoothBob, place.z)
         bossPivot.rotation.set(smoothPitch, boss.yaw, smoothRoll)
         activeRig.root.scale.set(baseScale * smoothScaleX, baseScale * smoothScaleY, baseScale * smoothScaleZ)
       }
-    }
-
-    // Torso-height tilted Phase-2 aura (Map 1-7 Normal) & Gold Stagger ring (all Maps 1-14)
-    // Map 8-14 Rage Bosses already have attachPhase2Overdrive() torso rings, so hide auraGroup except on Stagger!
-    const isStaggered = boss.state === 'staggered'
-    const isRageMap = Boolean(boss.config.isRage)
-    const showAura =
-      boss.state !== 'dead' &&
-      (isStaggered || (!isRageMap && (boss.phase === 2 || boss.armored)))
-    auraGroup.visible = showAura
-    if (showAura) {
-      const pulse = 1 + 0.09 * Math.sin(time * 7.5)
-      const baseRadius = boss.config.radius * (isStaggered ? 1.18 : 1.05)
-      auraGroup.position.set(boss.x, boss.y + boss.config.radius * 0.55, boss.z)
-      auraGroup.scale.setScalar(baseRadius * pulse)
-      auraOuter.rotation.z = time * (isStaggered ? 3.2 : 2.1)
-      auraOuter.rotation.y = time * 1.4
-      auraInner.rotation.z = -time * (isStaggered ? 3.6 : 2.5)
-      if (isStaggered) {
-        auraOuterMat.color.setHex(0xffe066)
-        auraInnerMat.color.setHex(0xfff4a8)
-        auraOuterMat.opacity = 0.72 + 0.24 * Math.sin(time * 12)
-        auraInnerMat.opacity = 0.52 + 0.24 * Math.cos(time * 10)
-      } else {
-        auraOuterMat.color.setHex(boss.config.accentColor)
-        auraInnerMat.color.setHex(0xffe066)
-        auraOuterMat.opacity = 0.66 + 0.26 * Math.sin(time * 8.5)
-        auraInnerMat.opacity = 0.44 + 0.22 * Math.cos(time * 7.0)
-      }
-    }
-
-    const showRangedShield = boss.rangedShield && boss.state !== 'dead'
-    rangedShieldGroup.visible = showRangedShield
-    if (showRangedShield) {
-      rangedShieldGroup.position.set(boss.x, boss.y + 0.9, boss.z)
-      rangedShieldGroup.scale.setScalar(boss.config.radius * 1.15)
-      rangedShieldGroup.rotation.y = -time * 1.6
-      rangedShieldGroup.rotation.x = Math.sin(time * 2) * 0.15
-      rangedShieldShellMat.opacity = 0.2 + 0.06 * Math.sin(time * 6)
-      rangedShieldWireMat.opacity = 0.48 + 0.14 * Math.cos(time * 5)
-    }
-
-    // Pooled projectiles (7 shapes + directional streak trail)
-    const count = Math.min(projectiles.length, projectilePool.length)
-    for (let i = 0; i < count; i++) {
-      const p = projectiles[i]
-      const slot = projectilePool[i]
-      const shape = p.shape ?? 'orb'
-      slot.group.visible = true
-      slot.group.position.set(p.x, p.y, p.z)
-      slot.group.scale.setScalar(p.radius)
-      const speed = Math.hypot(p.vx, p.vz)
-      const heading = speed > 0.2 ? Math.atan2(p.vx, p.vz) : 0
-      slot.group.rotation.set(0, heading, 0)
-      if (slot.coreMesh.geometry !== projGeos[shape]) {
-        slot.coreMesh.geometry = projGeos[shape]
-      }
-      const spin = p.spinSpeed ?? (shape === 'blade' || shape === 'hex' ? 12 : shape === 'rock' || shape === 'crystal' ? 6 : 0)
-      if (shape === 'bolt' || shape === 'spear') {
-        slot.coreMesh.rotation.set(0, 0, time * 8 + i)
-      } else {
-        slot.coreMesh.rotation.set(shape === 'rock' ? time * spin * 0.7 : 0, time * spin + i, 0)
-      }
-      slot.trailMesh.visible = speed > 1.0
-      slot.coreMat.color.setHex(p.color)
-      slot.haloMat.color.setHex(p.color)
-      slot.trailMat.color.setHex(p.trailColor ?? p.color)
-    }
-    for (let i = count; i < projectilePool.length; i++) {
-      projectilePool[i].group.visible = false
+      look.apply(time)
     }
   }
 
-  return { root, loadBoss, sync }
+  return {
+    root,
+    size,
+    place,
+    loadBoss,
+    roar() {
+      roarTime = ROAR_SECONDS
+    },
+    sync,
+  }
 }

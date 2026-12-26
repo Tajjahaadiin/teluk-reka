@@ -5,7 +5,8 @@ export interface CombatInputCallbacks {
   onZoom: (delta: number) => void
   onSwapShoulder: () => void
   onToggleLockOn: () => void
-  onAttackPress: (shiftHeld: boolean) => void
+  onAttackPress: () => void
+  onHeavyPress: () => void
   onShieldPress?: () => void
   onDoubleTapDash?: (dir: 'forward' | 'back' | 'left' | 'right' | 'escape') => void
   onPause: (paused: boolean) => void
@@ -15,28 +16,43 @@ export interface CombatInputCallbacks {
 
 const LOOK_RATE = 900
 const ARROW_STEP = 30
+/** Holding the roll key longer than this runs on after the roll. */
+const RUN_ON_MS = 260
+
+/** What the space bar does; C always jumps, Ctrl and X always roll. */
+export type SpaceKey = 'roll' | 'jump'
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
 /**
  * Third-person action-combat input controller (Palworld / Elden Ring / Risk of Rain 2 style):
  * - Click canvas once to engage Pointer Lock: move mouse freely with ZERO holding!
- * - Left-click (pointerdown) attacks immediately; holding LMB chains attacks/combos.
- * - Right-click aims over-the-shoulder.
+ * - Left-click or F attacks immediately; holding it chains the combo.
+ * - R, or Shift + left-click while standing, winds up a heavy attack; hold to charge.
+ * - Right-click raises the shield; a tap just before a blow lands parries it.
+ * - Space rolls, and runs on while it is held; Ctrl, X, the side mouse buttons or a
+ *   double tap on WASD roll too. C jumps.
  * - Middle-click toggles Boss Lock-On.
  * - Fallback drag-to-orbit works automatically when Pointer Lock is unavailable.
- * - Esc / UI modals release Pointer Lock cleanly.
+ * - Esc pauses and resumes; losing Pointer Lock pauses too. UI modals release it cleanly.
  */
 export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallbacks) {
   const keys = new Set<string>()
   let shieldHeld = false
-  let attackHeld = false
+  // Mouse button and key are tracked apart, so letting go of one keeps the other.
+  const attackHeld = { mouse: false, key: false }
+  const heavyHeld = { mouse: false, key: false }
   let pendingJump = false
   let pendingDodge = false
   let pendingDodgeRight = 0
   let pendingDodgeForward = 0
   let paused = false
+  let pausedAt = 0
   let locked = false
+  /** We let go of the mouse ourselves, for a menu. */
+  let releasing = false
   let lastRead = now()
+  let spaceKey: SpaceKey = 'roll'
+  let spaceSince = 0
 
   const DOUBLE_TAP_MS = 260
   const lastKeyTap: Record<string, number> = {}
@@ -44,14 +60,25 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
   const doc = canvas.ownerDocument ?? document
   const win = doc.defaultView ?? window
 
-  const clearInput = () => {
-    keys.clear()
-    shieldHeld = false
-    attackHeld = false
+  const releaseAttacks = () => {
+    attackHeld.mouse = attackHeld.key = false
+    heavyHeld.mouse = heavyHeld.key = false
+  }
+  const steering = () => keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD')
+
+  /** Drops presses that were meant for something else, such as skipping a scene. */
+  const forget = () => {
     pendingJump = false
     pendingDodge = false
     pendingDodgeRight = 0
     pendingDodgeForward = 0
+  }
+
+  const clearInput = () => {
+    keys.clear()
+    shieldHeld = false
+    releaseAttacks()
+    forget()
   }
 
   const requestLock = () => {
@@ -66,10 +93,11 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
 
   const exitLock = () => {
     if (doc.pointerLockElement === canvas) {
+      releasing = true
       try {
         doc.exitPointerLock?.()
       } catch {
-        // ignore
+        releasing = false
       }
     }
   }
@@ -77,6 +105,7 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
   const setPaused = (value: boolean) => {
     if (paused === value) return
     paused = value
+    pausedAt = now()
     clearInput()
     if (paused) exitLock()
     cb.onPause(value)
@@ -86,8 +115,11 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
     const wasLocked = locked
     locked = doc.pointerLockElement === canvas
     if (wasLocked && !locked) {
-      attackHeld = false
+      releaseAttacks()
       shieldHeld = false
+      // The browser took the mouse back, on Esc or because another window came up.
+      if (!releasing && !cb.isUiOpen()) setPaused(true)
+      releasing = false
     }
     cb.onPointerLockChange?.(locked)
   }
@@ -95,7 +127,10 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
   const onKeyDown = (e: KeyboardEvent) => {
     const code = e.code
     if (code === 'Escape' || code === 'Esc') {
+      if (e.repeat) return
       if (!paused) setPaused(true)
+      // The press that freed the mouse may arrive a moment after the pause it caused.
+      else if (now() - pausedAt > 250) setPaused(false)
       return
     }
     if (paused || cb.isUiOpen()) return
@@ -112,8 +147,16 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
     }
     if (code === 'Space' || code === ' ') {
       e.preventDefault()
-      if (!e.repeat) pendingJump = true
+      if (!e.repeat) {
+        if (spaceKey === 'jump') pendingJump = true
+        else pendingDodge = true
+        spaceSince = now()
+      }
       keys.add('Space')
+      return
+    }
+    if (code === 'KeyC') {
+      if (!e.repeat) pendingJump = true
       return
     }
     if (
@@ -137,9 +180,23 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
       keys.add(code)
       return
     }
-    if (code === 'ControlLeft' || code === 'ControlRight') {
+    if (code === 'ControlLeft' || code === 'ControlRight' || code === 'KeyX') {
       if (!e.repeat) pendingDodge = true
       keys.add(code)
+      return
+    }
+    if (code === 'KeyF') {
+      if (!e.repeat) {
+        attackHeld.key = true
+        cb.onAttackPress()
+      }
+      return
+    }
+    if (code === 'KeyR' && !e.ctrlKey && !e.metaKey) {
+      if (!e.repeat) {
+        heavyHeld.key = true
+        cb.onHeavyPress()
+      }
       return
     }
     if (code === 'KeyQ' && !e.repeat) {
@@ -151,6 +208,8 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
     const code = e.code
     if (code === 'Space' || code === ' ') keys.delete('Space')
     else keys.delete(code)
+    if (code === 'KeyF') attackHeld.key = false
+    if (code === 'KeyR') heavyHeld.key = false
   }
 
   const onMouseMove = (e: MouseEvent) => {
@@ -176,8 +235,14 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
     if (e.button === 0) {
       // Lock cursor on first click AND attack immediately (no dead click!)
       if (!locked) requestLock()
-      attackHeld = true
-      cb.onAttackPress(e.shiftKey)
+      // Shift also sprints: a click on the run is a running blow, not a heavy one.
+      if (e.shiftKey && !steering()) {
+        heavyHeld.mouse = true
+        cb.onHeavyPress()
+      } else {
+        attackHeld.mouse = true
+        cb.onAttackPress()
+      }
       return
     }
 
@@ -204,7 +269,7 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
   }
 
   const onPointerUp = (e: PointerEvent) => {
-    if (e.button === 0) attackHeld = false
+    if (e.button === 0) attackHeld.mouse = heavyHeld.mouse = false
     if (e.button === 2) shieldHeld = false
   }
 
@@ -246,15 +311,12 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
     const controls: Controls = {
       right: useCapturedDir ? pendingDodgeRight : rawRight,
       forward: useCapturedDir ? pendingDodgeForward : rawForward,
-      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || (spaceKey === 'roll' && keys.has('Space') && t - spaceSince > RUN_ON_MS),
       jump: pendingJump,
       dodge: pendingDodge,
       aim: false,
     }
-    pendingJump = false
-    pendingDodge = false
-    pendingDodgeRight = 0
-    pendingDodgeForward = 0
+    forget()
     return controls
   }
 
@@ -266,11 +328,16 @@ export function bindCombatInput(canvas: HTMLCanvasElement, cb: CombatInputCallba
 
   return {
     read,
+    forget,
     resume,
+    setSpaceKey(value: SpaceKey) {
+      spaceKey = value
+    },
     requestLock,
     exitLock,
     isLocked: () => locked,
-    isAttackHeld: () => attackHeld,
+    isAttackHeld: () => attackHeld.mouse || attackHeld.key,
+    isHeavyHeld: () => heavyHeld.mouse || heavyHeld.key,
     isShieldHeld: () => shieldHeld,
     isShiftHeld: () => keys.has('ShiftLeft') || keys.has('ShiftRight'),
   }
