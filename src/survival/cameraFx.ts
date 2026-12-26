@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
-const SPRINT_FOV_BOOST = 5.5
-const SPRINT_FOV_RATE = 8
+const SPRINT_FOV_BOOST = 4.5
+const SPRINT_FOV_RATE = 4.5
 const FOV_KICK_DECAY = 8.5
 const MAX_FOV_KICK = 18
 const MIN_FOV = 25

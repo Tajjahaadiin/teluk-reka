@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { createPlayer } from '../character/player.ts'
+import { duelActions, GUARD_POSE, HIT_AT, ROLL_KEYS, type DuelActionName } from './duelPoses.ts'
 
 type Player = ReturnType<typeof createPlayer>
 type Group = THREE.Group
@@ -8,6 +9,8 @@ const TAU = Math.PI * 2
 const MODEL_SCALE = 1.62 / 3.25
 // Whole-body rotation pivots around the middle of the suit, not the boots.
 const BODY_CENTER_Y = 1.55 * MODEL_SCALE
+/** The suit hangs this far above the floor: no crouch goes deeper, or the boots would leave it. */
+const DEEPEST_CROUCH = 0.172
 const CHEST_PIVOT = new THREE.Vector3(0, 0.9, 0)
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const clamp01 = (v: number) => clamp(v, 0, 1)
@@ -29,9 +32,18 @@ const POSE_KEYS = [
   'armLX', 'armLY', 'armLZ', 'armRX', 'armRY', 'armRZ',
   'legLX', 'legLY', 'legLZ', 'legRX', 'legRY', 'legRZ',
   'legOffLX', 'legOffLZ', 'legOffRX', 'legOffRZ', 'legLiftL', 'legLiftR',
+  // Shoulder reach and the weapon in the right hand, so both blend with the body.
+  'reachLX', 'reachLY', 'reachLZ', 'reachRX', 'reachRY', 'reachRZ',
+  'toolX', 'toolY', 'toolZ', 'toolRX', 'toolRY', 'toolRZ',
+  // 1 rests the body on whatever hangs lowest, as in a tumble.
+  'touch',
 ] as const
-type PoseKey = typeof POSE_KEYS[number]
-type Pose = Record<PoseKey, number>
+export type PoseKey = typeof POSE_KEYS[number]
+export type Pose = Record<PoseKey, number>
+const LEG_KEYS: readonly PoseKey[] = [
+  'legLX', 'legLY', 'legLZ', 'legRX', 'legRY', 'legRZ',
+  'legOffLX', 'legOffLZ', 'legOffRX', 'legOffRZ', 'legLiftL', 'legLiftR',
+]
 
 function makePose(): Pose {
   const pose = {} as Pose
@@ -44,9 +56,19 @@ function resetPose(pose: Pose) {
 function mixPose(out: Pose, from: Pose, to: Pose, weight: number) {
   for (const key of POSE_KEYS) out[key] = from[key] + (to[key] - from[key]) * weight
 }
+function copyPose(out: Pose, from: Pose) {
+  for (const key of POSE_KEYS) out[key] = from[key]
+  // A finished somersault stands at a full turn: fade from the same upright pose.
+  out.rootRotX = Math.atan2(Math.sin(out.rootRotX), Math.cos(out.rootRotX))
+  out.rootRotY = Math.atan2(Math.sin(out.rootRotY), Math.cos(out.rootRotY))
+  out.rootRotZ = Math.atan2(Math.sin(out.rootRotZ), Math.cos(out.rootRotZ))
+}
+const TURNS = ['rootRotX', 'rootRotY', 'rootRotZ'] as const
 function reducePose(pose: Pose, amount: number) {
+  // A whole turn becomes a bow and back; small angles keep their share.
+  for (const key of TURNS) pose[key] = 2 * Math.sin(pose[key] / 2)
   for (const key of POSE_KEYS) {
-    if (key === 'scaleX' || key === 'scaleY' || key === 'scaleZ') continue
+    if (key === 'scaleX' || key === 'scaleY' || key === 'scaleZ' || key === 'touch') continue
     pose[key] *= amount
   }
 }
@@ -54,12 +76,90 @@ function reducePose(pose: Pose, amount: number) {
 export const actionNames = [
   'power360', 'alert', 'angry', 'arise', 'attack', 'backflip', 'crawl', 'dive',
   'punch', 'combo', 'rage', 'rageAttack', 'fall', 'roll', 'leftRoll', 'rightRoll', 'hang',
-  'fistsUppercut', 'spearSweep', 'spearThrust', 'spearSlam', 'blasterShoot', 'shieldGuard',
+  'fistsUppercut', 'spearSweep', 'spearThrust', 'blasterShoot', 'shieldGuard',
 ] as const
-export type ActionName = typeof actionNames[number]
+export type ActionName = typeof actionNames[number] | DuelActionName
 
 type ActionPose = (pose: Pose, u: number, t: number) => void
-type ActionDef = { duration: number; pose: ActionPose }
+export type ActionDef = {
+  duration: number
+  pose: ActionPose
+  /** The legs may keep running underneath while the hero moves. */
+  runs?: boolean
+  /** A long weapon is laid across the body; short ones stay as they are held. */
+  stows?: boolean
+  /** Seconds to fade in from whatever was showing, and out into running. */
+  fadeIn?: number
+  fadeOut?: number
+}
+
+/** Key poses: a time, the joints that differ from neutral, and how to ease towards them. */
+type Ease = 'linear' | 'in' | 'out' | 'both'
+export type KeyPose = readonly [at: number, pose: Partial<Pose>, ease?: Ease]
+const EASES: Record<Ease, (t: number) => number> = {
+  linear: t => t,
+  in: t => t * t,
+  out: t => 1 - (1 - t) ** 2.4,
+  both: t => t * t * (3 - 2 * t),
+}
+export type KeyedAction = typeof keyed
+function keyed(duration: number, keys: readonly KeyPose[], options: Omit<ActionDef, 'duration' | 'pose'> = {}): ActionDef {
+  const used = POSE_KEYS.filter(key => keys.some(([, pose]) => pose[key] !== undefined))
+  const neutral = (key: PoseKey) => (key === 'scaleX' || key === 'scaleY' || key === 'scaleZ' ? 1 : 0)
+  const values = keys.map(([, pose]) => used.map(key => pose[key] ?? neutral(key)))
+  return {
+    duration,
+    ...options,
+    pose(p, u) {
+      let i = 0
+      while (i < keys.length - 2 && u >= keys[i + 1][0]) i++
+      const [from] = keys[i]
+      const [to, , ease = 'both'] = keys[i + 1]
+      const t = EASES[ease](clamp01((u - from) / Math.max(1e-5, to - from)))
+      for (let k = 0; k < used.length; k++) {
+        p[used[k]] = values[i][k] + (values[i + 1][k] - values[i][k]) * t
+      }
+    },
+  }
+}
+
+/**
+ * Like `keyed`, but the body moves through the key poses without stopping at any
+ * of them (monotone cubic, so it never swings past one either).
+ */
+function flowing(duration: number, keys: readonly KeyPose[], options: Omit<ActionDef, 'duration' | 'pose'> = {}): ActionDef {
+  const used = POSE_KEYS.filter(key => keys.some(([, pose]) => pose[key] !== undefined))
+  const last = keys.length - 1
+  const values = used.map(key => keys.map(([, pose]) => pose[key] ?? (key === 'scaleX' || key === 'scaleY' || key === 'scaleZ' ? 1 : 0)))
+  const slopes = values.map(row => row.map((value, i) => {
+    if (i === 0 || i === last) return 0
+    const before = keys[i][0] - keys[i - 1][0]
+    const after = keys[i + 1][0] - keys[i][0]
+    const rise = (value - row[i - 1]) / before
+    const next = (row[i + 1] - value) / after
+    if (rise * next <= 0) return 0
+    const a = 2 * after + before
+    const b = after + 2 * before
+    return (a + b) / (a / rise + b / next)
+  }))
+  return {
+    duration,
+    ...options,
+    pose(p, u) {
+      let i = 0
+      while (i < last - 1 && u >= keys[i + 1][0]) i++
+      const span = keys[i + 1][0] - keys[i][0]
+      const t = clamp01((u - keys[i][0]) / span)
+      const t2 = t * t
+      const t3 = t2 * t
+      for (let k = 0; k < used.length; k++) {
+        const row = values[k]
+        p[used[k]] = row[i] * (2 * t3 - 3 * t2 + 1) + row[i + 1] * (3 * t2 - 2 * t3)
+          + (slopes[k][i] * (t3 - 2 * t2 + t) + slopes[k][i + 1] * (t3 - t2)) * span
+      }
+    },
+  }
+}
 
 const FOOT_BASE_MIN = -0.492
 type Box = { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }
@@ -89,6 +189,14 @@ function boxMinRowY(box: Box, r0: number, r1: number, r2: number) {
   return (r0 >= 0 ? box.minX * r0 : box.maxX * r0)
     + (r1 >= 0 ? box.minY * r1 : box.maxY * r1)
     + (r2 >= 0 ? box.minZ * r2 : box.maxZ * r2)
+}
+
+// The same for the round shape inside a box: a helmet has no corners to stand on.
+function roundMinRowY(box: Box, r0: number, r1: number, r2: number) {
+  const x = (box.maxX - box.minX) * r0
+  const y = (box.maxY - box.minY) * r1
+  const z = (box.maxZ - box.minZ) * r2
+  return ((box.minX + box.maxX) * r0 + (box.minY + box.maxY) * r1 + (box.minZ + box.maxZ) * r2 - Math.sqrt(x * x + y * y + z * z)) / 2
 }
 
 // Signed lift that puts the lowest boot point back at its rest floor height.
@@ -149,7 +257,7 @@ function gaitAt(theta: number, swingHalf: number, stanceSpan: number, out: GaitS
   }
 }
 
-function actionPoses(): Record<ActionName, ActionDef> {
+function actionPoses(): Record<typeof actionNames[number], ActionDef> {
   return {
     power360: {
       duration: 1.15,
@@ -459,30 +567,7 @@ function actionPoses(): Record<ActionName, ActionDef> {
         p.legLiftR += 0.12 * hold
       },
     },
-    roll: {
-      duration: 1,
-      pose(p, u) {
-        const antic = window(u, 0, 0.08, 0.14, 0.26)
-        const rollP = seg(u, 0.16, 0.72)
-        const arc = Math.sin(Math.PI * rollP)
-        const tuck = window(u, 0.12, 0.24, 0.62, 0.8)
-        const land = window(u, 0.72, 0.8, 0.84, 1)
-        if (u >= 0.16 && u < 0.72) p.rootRotX = TAU * rollP
-        else p.rootRotX = 0
-        p.rootY += -0.05 * antic + 0.06 * arc - 0.03 * land
-        p.rootZ += 0.12 * arc
-        p.chestRotX += 0.22 * antic + 0.5 * tuck + 0.14 * land
-        p.headRotX += 0.1 * antic + 0.25 * tuck
-        p.armLX += 0.35 * antic - 1.0 * tuck
-        p.armRX += 0.35 * antic - 1.0 * tuck
-        p.armLZ += 0.3 * tuck
-        p.armRZ += -0.3 * tuck
-        p.legLX += -0.7 * tuck
-        p.legRX += -0.7 * tuck
-        p.legLiftL += 0.14 * tuck
-        p.legLiftR += 0.14 * tuck
-      },
-    },
+    roll: flowing(0.74, ROLL_KEYS, { stows: true, fadeIn: 0.05, fadeOut: 0.14 }),
     leftRoll: {
       duration: 1,
       pose(p, u) {
@@ -602,20 +687,6 @@ function actionPoses(): Record<ActionName, ActionDef> {
         p.legRX += 0.48 * lunge
       },
     },
-    spearSlam: {
-      duration: 0.54,
-      pose(p, u) {
-        const leap = window(u, 0, 0.22, 0.36, 0.52)
-        const slam = window(u, 0.42, 0.56, 0.76, 1)
-        p.rootY += 0.3 * leap - 0.08 * slam
-        p.rootZ += 0.18 * slam
-        p.chestRotX += -0.35 * leap + 0.48 * slam
-        p.armRX += -2.55 * leap + 0.45 * slam
-        p.armLX += -2.1 * leap + 0.35 * slam
-        p.legLX += -0.35 * leap + 0.25 * slam
-        p.legRX += -0.25 * leap - 0.2 * slam
-      },
-    },
     blasterShoot: {
       duration: 0.32,
       pose(p, u) {
@@ -646,7 +717,24 @@ function actionPoses(): Record<ActionName, ActionDef> {
   }
 }
 
-const ACTIONS = actionPoses()
+const ACTIONS: Record<ActionName, ActionDef> = { ...actionPoses(), ...duelActions(keyed) }
+
+export interface PlayOptions {
+  duration?: number
+  hit?: number
+  hold?: boolean
+  fade?: number
+}
+
+/** Extra body language from the movement motor, in radians and m/s. */
+export interface MotionFeel {
+  leanSide?: number
+  leanForward?: number
+  /** Vertical speed while airborne. */
+  rise?: number
+  /** 0..1 tremble while a heavy attack is held. */
+  strain?: number
+}
 
 export function createMotions(player: Player) {
   const root = player.root
@@ -690,21 +778,60 @@ export function createMotions(player: Player) {
   const finalPose = makePose()
   const actionPose = makePose()
 
+  // The pose on screen. A new action fades in from here, so chained moves flow
+  // into each other instead of snapping back to neutral first.
+  const shownPose = makePose()
+  const fadePose = makePose()
+  let fadeTime = 0
+  let fadeLength = 0
+
   let time = 0
   let phase = 0
+  let beat = 0
   let walkBlend = 0
   let runBlend = 0
   let airBlend = 0
-  let action: { name: ActionName; time: number; duration: number } | null = null
+  let guardBlend = 0
+  let guardWanted = false
+  let carry = 0
+  let action: { name: ActionName; time: number; duration: number; hit: number; hold: boolean } | null = null
 
-  function play(name: string) {
+  function startFade(length: number) {
+    copyPose(fadePose, shownPose)
+    fadeTime = 0
+    fadeLength = length
+  }
+
+  /**
+   * Plays an action. `hit` is the second a blow lands: key poses keep their shape
+   * while both halves stretch around it. With `hold` the last pose stays until
+   * something else plays.
+   */
+  function play(name: string, options: PlayOptions = {}) {
     if (!name) {
+      if (action) startFade(0.16)
       action = null
       return
     }
     if (!(name in ACTIONS)) return
     const def = ACTIONS[name as ActionName]
-    action = { name: name as ActionName, time: 0, duration: def.duration }
+    startFade(options.fade ?? def.fadeIn ?? 0.09)
+    action = {
+      name: name as ActionName,
+      time: 0,
+      duration: options.duration ?? def.duration,
+      hit: options.hit ?? -1,
+      hold: options.hold ?? false,
+    }
+  }
+
+  function setGuard(active: boolean) {
+    guardWanted = active
+  }
+
+  /** How steady the right arm stays while running: 1 for a long spear, 0 for bare hands. */
+  function setCarry(weight: number) {
+    carry = clamp01(finite(weight))
   }
 
   function locomotionPose(pose: Pose, dt: number, speed: number, right: number, forward: number, grounded: boolean, reduced: boolean) {
@@ -736,6 +863,12 @@ export function createMotions(player: Player) {
     const stepping = moving && grounded
     if (stepping) phase += dt * speed * (TAU / strideLength) * phaseDir
     if (Math.abs(phase) > 1e6) phase %= TAU
+    // A boot comes down once every half cycle.
+    const nextBeat = Math.floor(phase / Math.PI - 0.5)
+    if (nextBeat !== beat) {
+      beat = nextBeat
+      if (stepping && walkBlend > 0.35) motions.onStep?.(nextBeat % 2 === 0 ? 1 : -1, speed)
+    }
 
     const forwardSign = dirF * phaseDir
     const lateralSign = dirR * phaseDir
@@ -779,13 +912,14 @@ export function createMotions(player: Player) {
     const armAmp = motionAmp * (0.50 + 0.42 * run)
     const armBase = -0.30 * run * motionAmp
     pose.armLX = armBase + armAmp * 0.65 * fwdL
-    pose.armRX = armBase + armAmp * fwdR
+    // A long weapon rides level at the hip instead of swinging with the stride.
+    pose.armRX = armBase * (1 - 0.35 * carry) + armAmp * fwdR * (1 - 0.86 * carry)
     const armOut = motionAmp * (0.07 + 0.10 * run)
     const armLat = r * motionAmp
     pose.armLZ = armOut + 0.24 * armLat
     pose.armRZ = -armOut + 0.16 * armLat
     pose.armLY = 0.04 * fwdL * motionAmp
-    pose.armRY = -0.04 * fwdR * motionAmp
+    pose.armRY = -0.04 * fwdR * motionAmp - 0.3 * carry * motionAmp
 
     const bob = c * c
     const flight = run * gaitL.lift * gaitR.lift * motionScale
@@ -843,7 +977,7 @@ export function createMotions(player: Player) {
   function applyPose(pose: Pose) {
     // Whole-body rotation pivots around the suit center and never sinks into the floor.
     const rotationLift = Math.max(0, REST_BODY_MIN_Y - bodyMinY(pose.rootRotX, pose.rootRotY, pose.rootRotZ))
-    const rootY = Math.max(pose.rootY, rotationLift)
+    const rootY = pose.rootY < 0 ? Math.max(pose.rootY, -DEEPEST_CROUCH) + rotationLift : Math.max(pose.rootY, rotationLift)
     root.rotation.set(pose.rootRotX, pose.rootRotY, pose.rootRotZ)
     setEulerXYZ(mRoot, pose.rootRotX, pose.rootRotY, pose.rootRotZ)
     root.position.set(
@@ -868,11 +1002,11 @@ export function createMotions(player: Player) {
       head.rotation.set(pose.headRotX, pose.headRotY, pose.headRotZ)
     }
     if (armL) {
-      armL.position.copy(baseArmL)
+      armL.position.set(baseArmL.x + pose.reachLX, baseArmL.y + pose.reachLY, baseArmL.z + pose.reachLZ)
       armL.rotation.set(pose.armLX, pose.armLY, pose.armLZ)
     }
     if (armR) {
-      armR.position.copy(baseArmR)
+      armR.position.set(baseArmR.x + pose.reachRX, baseArmR.y + pose.reachRY, baseArmR.z + pose.reachRZ)
       armR.rotation.set(pose.armRX, pose.armRY, pose.armRZ)
     }
 
@@ -903,14 +1037,14 @@ export function createMotions(player: Player) {
     const cc2 = cy0 * mChest[2] + cy1 * mChest[5] + cy2 * mChest[8]
     const tChestY = cy0 * tChest[0] + cy1 * tChest[1] + cy2 * tChest[2]
     let minY = Infinity
-    if (boxes.body) minY = Math.min(minY, boxMinRowY(boxes.body, cc0, cc1, cc2) + tChestY)
+    if (boxes.body) minY = Math.min(minY, roundMinRowY(boxes.body, cc0, cc1, cc2) + tChestY)
     if (head && boxes.head) {
       setEulerXYZ(mJoint, pose.headRotX, pose.headRotY, pose.headRotZ)
       const r0 = cc0 * mJoint[0] + cc1 * mJoint[3] + cc2 * mJoint[6]
       const r1 = cc0 * mJoint[1] + cc1 * mJoint[4] + cc2 * mJoint[7]
       const r2 = cc0 * mJoint[2] + cc1 * mJoint[5] + cc2 * mJoint[8]
       const ty = tChestY + cc0 * baseHead.x + cc1 * (baseHead.y + pose.headPosY) + cc2 * baseHead.z
-      minY = Math.min(minY, boxMinRowY(boxes.head, r0, r1, r2) + ty)
+      minY = Math.min(minY, roundMinRowY(boxes.head, r0, r1, r2) + ty)
     }
     if (armL && boxes.armL) {
       setEulerXYZ(mJoint, pose.armLX, pose.armLY, pose.armLZ)
@@ -918,7 +1052,7 @@ export function createMotions(player: Player) {
       const r1 = cc0 * mJoint[1] + cc1 * mJoint[4] + cc2 * mJoint[7]
       const r2 = cc0 * mJoint[2] + cc1 * mJoint[5] + cc2 * mJoint[8]
       const ty = tChestY + cc0 * baseArmL.x + cc1 * baseArmL.y + cc2 * baseArmL.z
-      minY = Math.min(minY, boxMinRowY(boxes.armL, r0, r1, r2) + ty)
+      minY = Math.min(minY, roundMinRowY(boxes.armL, r0, r1, r2) + ty)
     }
     if (armR && boxes.armR) {
       setEulerXYZ(mJoint, pose.armRX, pose.armRY, pose.armRZ)
@@ -926,7 +1060,7 @@ export function createMotions(player: Player) {
       const r1 = cc0 * mJoint[1] + cc1 * mJoint[4] + cc2 * mJoint[7]
       const r2 = cc0 * mJoint[2] + cc1 * mJoint[5] + cc2 * mJoint[8]
       const ty = tChestY + cc0 * baseArmR.x + cc1 * baseArmR.y + cc2 * baseArmR.z
-      minY = Math.min(minY, boxMinRowY(boxes.armR, r0, r1, r2) + ty)
+      minY = Math.min(minY, roundMinRowY(boxes.armR, r0, r1, r2) + ty)
     }
     if (legL) {
       const r0 = cy0 * mLegL[0] + cy1 * mLegL[3] + cy2 * mLegL[6]
@@ -944,7 +1078,7 @@ export function createMotions(player: Player) {
     }
     if (minY < Infinity) {
       const floorMin = root.position.y + minY
-      if (floorMin < 0) root.position.y -= floorMin
+      root.position.y -= floorMin < 0 ? floorMin : floorMin * pose.touch
     }
   }
 
@@ -955,6 +1089,7 @@ export function createMotions(player: Player) {
     forward: number,
     grounded: boolean,
     reduced: boolean,
+    feel: MotionFeel = {},
   ) {
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 10) : 0
     time += step
@@ -968,24 +1103,89 @@ export function createMotions(player: Player) {
     resetPose(locoPose)
     locomotionPose(locoPose, step, safeSpeed, safeRight, safeForward, !!grounded, !!reduced)
 
+    const calm = reduced ? 0.3 : 1
+    locoPose.rootRotZ += finite(feel.leanSide ?? 0) * calm
+    locoPose.rootRotX += finite(feel.leanForward ?? 0) * calm
+    if (airBlend > 0.001) {
+      // Knees up on the way up, arms trailing on the way down.
+      const rise = clamp(finite(feel.rise ?? 0) / 6, -1, 1) * airBlend * calm
+      locoPose.legLX -= 0.35 * Math.max(0, rise)
+      locoPose.legLiftL += 0.1 * Math.max(0, rise)
+      locoPose.armLX -= 0.5 * Math.max(0, -rise)
+      locoPose.armRX -= 0.4 * Math.max(0, -rise)
+      locoPose.scaleY += 0.03 * Math.abs(rise)
+    }
+
+    guardBlend = damp(guardBlend, guardWanted ? 1 : 0, guardWanted ? 24 : 14, step)
+    if (guardBlend > 0.001) {
+      const legs = 1 - walkBlend * 0.85
+      for (const key in GUARD_POSE) {
+        const joint = key as PoseKey
+        const target = GUARD_POSE[joint] ?? 0
+        const weight = guardBlend * (joint.startsWith('leg') ? legs : 1)
+        locoPose[joint] += (target - locoPose[joint]) * weight
+      }
+    }
+
     if (action) {
       action.time += step
-      if (action.time >= action.duration) action = null
+      if (action.time >= action.duration && !action.hold) action = null
     }
 
     if (action) {
       const def = ACTIONS[action.name]
-      const u = clamp(action.time / action.duration, 0, 1)
+      const { time: at, duration, hit } = action
+      const u = hit >= 0
+        ? at < hit
+          ? HIT_AT * at / hit
+          : HIT_AT + (1 - HIT_AT) * (at - hit) / Math.max(1e-3, duration - hit)
+        : at / duration
       resetPose(actionPose)
-      def.pose(actionPose, u, action.time)
-      if (reduced) reducePose(actionPose, 0.4)
-      const weight = smooth(action.time / 0.06) * smooth((action.duration - action.time) / 0.1)
+      def.pose(actionPose, clamp01(u), at)
+      if (def.stows) actionPose.toolRY *= carry
+      const strain = finite(feel.strain ?? 0) * calm
+      if (strain > 0) {
+        actionPose.rootX += Math.sin(time * 71) * 0.006 * strain
+        actionPose.chestRotZ += Math.sin(time * 57) * 0.014 * strain
+        actionPose.armRX += Math.sin(time * 83) * 0.02 * strain
+      }
+      if (reduced) reducePose(actionPose, 0.55)
+      // The same attitude the short way round, so fading out never winds a turn back.
+      for (const key of TURNS) if (actionPose[key] > Math.PI) actionPose[key] -= TAU
+      const fadeOut = def.fadeOut ?? 0.16
+      const weight = action.hold ? 1 : smooth((duration - at) / fadeOut)
       mixPose(finalPose, locoPose, actionPose, weight)
-      applyPose(finalPose)
+      if (def.runs && walkBlend > 0.01) {
+        // The boots keep running under an upper-body move.
+        const legs = walkBlend * 0.9
+        for (const key of LEG_KEYS) finalPose[key] += (locoPose[key] - finalPose[key]) * legs
+        finalPose.rootY += (locoPose.rootY - finalPose.rootY) * legs * 0.5
+      }
     } else {
-      applyPose(locoPose)
+      mixPose(finalPose, locoPose, locoPose, 0)
     }
+
+    if (fadeTime < fadeLength) {
+      fadeTime += step
+      const weight = smooth(fadeTime / fadeLength)
+      mixPose(finalPose, fadePose, finalPose, weight)
+    }
+    for (const key of POSE_KEYS) shownPose[key] = finalPose[key]
+    applyPose(finalPose)
   }
 
-  return { play, update }
+  const motions = {
+    play,
+    setGuard,
+    setCarry,
+    update,
+    /** Called when a boot touches the ground: side is 1 for left, -1 for right. */
+    onStep: null as ((side: 1 | -1, speed: number) => void) | null,
+    /** The pose on screen, for anything the hero holds. */
+    pose: shownPose as Readonly<Pose>,
+    get action(): ActionName | null {
+      return action?.name ?? null
+    },
+  }
+  return motions
 }
