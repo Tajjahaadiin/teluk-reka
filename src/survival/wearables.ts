@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { dragonHorns, jellyHood, scallopShield, sharkPauldron, wreckLanterns } from './gear/abysswear.ts'
+import { dragonHorns, drownedCrown, jellyHood, scallopShield, sharkPauldron, wreckLanterns } from './gear/abysswear.ts'
 import { abyssRings, prismStars, supernovaHalo } from './gear/auras.ts'
 import { eclipseWings, koiRibbons, mantaWings, reactorPack, turtleShell } from './gear/backwear.ts'
 import { cape } from './gear/cape.ts'
@@ -41,6 +41,7 @@ const MAKERS: Record<PieceId, Maker> = {
   lentorg_lanterns: wreckLanterns,
   kudorg_shell_shield: scallopShield,
   nagorg_horns: dragonHorns,
+  samorg_crown: drownedCrown,
 }
 
 /** Builds one costume part on its own, for the hero or for a picture of it. */

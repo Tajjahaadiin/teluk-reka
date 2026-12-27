@@ -4,10 +4,12 @@ import { createHiorg } from '../../../character/hiorg'
 import { createKudorg } from '../../../character/kudorg'
 import { createLentorg } from '../../../character/lentorg'
 import { createNagorg } from '../../../character/nagorg'
+import { createSamorg } from '../../../character/samorg'
 import { createUborg } from '../../../character/uborg'
-import { ABYSS_SKILLS, type SkillStage } from '../../../survival/abyssSkills'
+import { ABYSS_SKILLS } from '../../../survival/abyssSkills'
 import { BOSS_ROSTER } from '../../../survival/bosses'
 import { createCombatEngine } from '../../../survival/engine'
+import type { SkillStage } from '../../../survival/skillKit'
 import type { AbyssSkillId, BossId, BossState } from '../../../survival/types'
 import type { StudioAsset } from '../types'
 
@@ -147,3 +149,8 @@ export const kudorgAsset = makeAbyssAsset('kudorg', createKudorg, [
 export const nagorgAsset = makeAbyssAsset('nagorg', createNagorg, [
   { id: 'tide_call', label: 'Panggil laut' }, { id: 'dragon_breath', label: 'Napas' },
 ], '<path d="M10 40c14 2 6-12 14-14s14 2 14-6-9-9-15-7l-8 5 6 3-4 5M27 12c0-4 4-6 8-7M22 13c-1-4 1-6 4-8"/>', { height: 2.5, span: 8.4 })
+
+export const samorgAsset = makeAbyssAsset('samorg', createSamorg, [
+  { id: 'king_combo', label: 'Rangkaian' }, { id: 'trident_storm', label: 'Trisula badai' }, { id: 'lighthouse', label: 'Mercusuar' },
+  { id: 'anchor_chains', label: 'Rantai karam' }, { id: 'riposte', label: 'Sikap balas' }, { id: 'sky_plunge', label: 'Jatuh' },
+], '<circle cx="24" cy="22" r="10"/><circle cx="24" cy="22" r="4.500"/><path d="M15 12l-2-6 5 3 1-6 5 5 5-5 1 6 5-3-2 6M17 32v8h14v-8"/>', { height: 2.3, span: 7.6 })

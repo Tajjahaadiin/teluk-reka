@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { forgeTrident } from '../../character/samorg.ts'
 import type { WeaponSkinId } from '../types.ts'
 import {
   Craft, GOLD, LEATHER, LENS, PLATE, ROUND, SABRE, STEEL, craftMaterial, ease, finish, gem, hoop, lathe, lightMaterial, line,
@@ -391,6 +392,15 @@ function overlordLance(): Held {
   return finishHeld('Tombak Overlord Abyssal', craft, 0xff224b)
 }
 
+/** Trisula Samorg: the king's own weapon, forged down to the size of a diver. */
+function drownedTrident(): Held {
+  const craft = new Craft()
+  forgeTrident(craft, put(0, 0, 0.02, Math.PI / 2, 0, 0, 0.96))
+  // The water it lay in has not let go of it.
+  for (const [z, r] of [[1.0, 0.1], [1.12, 0.13]] as const) craft.add(hoop(r, 0.006, 0.01, 48), finish(0x9fc4ff, 0, 0.15, 1.9), ahead(z))
+  return finishHeld('Trisula Samorg', craft, 0x9fc4ff)
+}
+
 export function makeSpear(skin: WeaponSkinId | undefined): Held {
   switch (skin) {
     case 'skin_koiorg_spear': return koiSpear()
@@ -399,6 +409,7 @@ export function makeSpear(skin: WeaponSkinId | undefined): Held {
     case 'skin_rage_koiorg_spear': return shogunNaginata()
     case 'skin_rage_mantorg_spear': return eclipseGlaive()
     case 'skin_rage_gurtorg_spear': return overlordLance()
+    case 'skin_samorg_spear': return drownedTrident()
     default: return pulseSpear()
   }
 }

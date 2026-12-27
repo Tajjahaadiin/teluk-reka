@@ -40,10 +40,10 @@ function duel(kind, { phase = 1, hero = [0, 3], from = [0, 0] } = {}) {
   return { engine, boss, play }
 }
 
-test('five rulers of the deep follow the last overlord, each with skills nobody else has', () => {
-  assert.deepEqual(DEEP.map(boss => boss.mapIndex), [14, 15, 16, 17, 18])
-  assert.equal(BOSS_ROSTER.length, 19)
-  const skills = DEEP.map(boss => [...new Set([...boss.phase1Attacks, ...boss.phase2Attacks])].filter(kind => kind in ABYSS_SKILLS))
+test('the rulers of the deep follow the last overlord, each with skills nobody else has', () => {
+  assert.deepEqual(DEEP.map(boss => boss.mapIndex), [14, 15, 16, 17, 18, 19])
+  assert.equal(BOSS_ROSTER.length, 20)
+  const skills = DEEP.slice(0, 5).map(boss => [...new Set([...boss.phase1Attacks, ...boss.phase2Attacks])].filter(kind => kind in ABYSS_SKILLS))
   for (const own of skills) assert.equal(own.length, 2)
   assert.equal(new Set(skills.flat()).size, 10)
   for (const { mapIndex } of DEEP) {
@@ -57,7 +57,11 @@ test('every skill punishes a hero who only stands there, and leaves the boss on 
     for (const phase of [1, 2]) {
       const hero = kind === 'sting_ring' ? [0, 5] : [0, 3]
       const { engine, boss, play } = duel(kind, { phase, hero })
-      const events = play((_at, now) => assert.ok(arenaWalkable(now.x, now.z, 0.5)))
+      const events = play((at, now) => {
+        assert.ok(arenaWalkable(now.x, now.z, 0.5))
+        // The king's guard only answers whoever strikes it.
+        if (now.stance) engine.performAttack(...at, now.x - at[0], now.z - at[2])
+      })
       assert.ok(events.some(event => event.type === 'telegraph'), `${kind} comes without a warning`)
       assert.ok(events.some(event => event.type === 'playerHit'), `${kind} in phase ${phase} never hits`)
       assert.ok(engine.state.status !== 'fighting' || Math.abs(boss.airLift) < 1e-6, `${kind} ends in the air`)

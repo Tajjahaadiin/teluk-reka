@@ -1,4 +1,4 @@
-# Duel melawan 19 bos
+# Duel melawan 20 bos
 
 Halaman utama (`index.html`) menjalankan duel dari `src/survival/`. Dokumen ini untuk siapa saja yang ingin mengubahnya. Mode petualangan yang lama tetap dijelaskan di `GAMEPLAY.md` dan `MOVEMENT.md`.
 
@@ -43,9 +43,9 @@ Di menu jeda, Spasi bisa dikembalikan menjadi tombol lompat. Ctrl dan X tetap be
 
 Angka tiap senjata ada di `WEAPONS` di `types.ts`, waktu jurusnya di `MOVES` di `heroActions.ts`, posenya di `../adventure/duelPoses.ts`. Senjata berat dipanggul di bahu saat berdiri dan berlari; seberapa jauh dipanggul diatur `CARRY` di `main.ts`.
 
-## Lima penguasa palung
+## Penguasa palung
 
-Wilayah 15 sampai 19 terbuka sesudah wilayah 14 direbut. Simpanan lama tetap berlaku.
+Wilayah 15 sampai 20 terbuka sesudah wilayah 14 direbut. Simpanan lama tetap berlaku.
 
 | Wilayah | Bos | Serangan khas | Jawabannya |
 | --- | --- | --- | --- |
@@ -54,8 +54,28 @@ Wilayah 15 sampai 19 terbuka sesudah wilayah 14 direbut. Simpanan lama tetap ber
 | 17 | Lentorg, ikan lentera | Lentera pengejar; rahang yang menyedot | Lentera bisa ditebas; lari menjauh atau ke samping dari rahangnya |
 | 18 | Kudorg, kesatria kuda laut | Sabetan, sabetan, tusukan; barisan karang dari tanah | Berguling menembus sabetan; berdiri di antara barisan karang atau melompatinya |
 | 19 | Nagorg, naga samudra | Dinding air yang melebar; semburan napas yang menyapu | Melompati atau berguling menembus airnya; ikuti arah semburan ke sisi yang aman |
+| 20 | Samorg, penyelam pertama | Sepuluh jurus yang bisa disambung, dan nyawa kedua | Lihat di bawah |
 
-Aturannya ada di `abyssSkills.ts`, satu objek per serangan, tanpa gambar. Badannya ada di `../character/hiorg.ts` dan seterusnya, dengan alat bersama di `../character/deep.ts`. Badan itu bergerak sendiri dengan membaca keadaan bos, jadi arena hanya menaruh dan memutarnya. Efeknya ada di `effects/abyss.ts`.
+### Samorg
+
+Bos terakhir memilih jurusnya sendiri menurut jarak, tidak mengulang dua jurus terakhir, dan bisa langsung menyambung ke jurus berikutnya. Setiap jurus muncul namanya di atas bilah nyawanya.
+
+| Jurus | Yang terjadi | Jawabannya |
+| --- | --- | --- |
+| Rangkaian Trisula | Tiga sampai lima pukulan dengan jeda yang berbeda-beda | Berguling pada pukulannya, bukan pada ayunannya. Setelah ia mengamuk, dua tangkisan baru menghentikannya |
+| Trisula Badai | Dilempar, memanggil petir di tengah lalu di sekelilingnya, kemudian ditarik pulang | Menjauh, lalu mendekat ke trisulanya, lalu keluar dari jalurnya. Minum ramuan dari jauh memancing jurus ini |
+| Mercusuar | Dua sorot cahaya berputar | Lompati atau berguling menembusnya |
+| Ranjau Laut Dalam | Ranjau meledak satu per satu | Lewati yang sudah meledak, atau pukul supaya terbang ke arahnya |
+| Rantai Karam | Jangkar jatuh, lalu rantai di antaranya ditarik tegang | Terus bergerak, jangan berdiri di antara dua jangkar |
+| Laut Menutup | Ombak datang dari tepi, lalu dilempar kembali | Lompati atau berguling menembusnya |
+| Sikap Balas | Ia menunggu dengan cahaya emas | Jangan menyerang. Tembakan juga dikembalikan |
+| Jatuh dari Langit | Bayangannya mengejar lalu ia jatuh | Berguling saat lingkarannya mengunci |
+| Bayangan Tenggelam | Ia hilang, bayangannya menerjang bergantian, ia jatuh terakhir | Keluar dari tiap jalur, simpan tenaga untuk yang terakhir |
+| Tanpa Permukaan | Laut menenggelamkan pulau tiga kali; gelembung udaranya tiga, dua, lalu satu | Masuk ke gelembung sebelum airnya datang |
+
+Bayangan Tenggelam, hujan petir Uborg, dan karang Kudorg baru muncul sesudah nyawanya tinggal separuh. Tanpa Permukaan hanya dipakai sesudah ia bangkit. Saat nyawa pertamanya habis ia bangkit dengan nyawa baru, dan pahlawan mendapat dua ramuan. Aturannya ada di `kingSkills.ts`, badannya di `../character/samorg.ts`, efeknya di `effects/sunken.ts`.
+
+Aturan kelima bos lainnya ada di `abyssSkills.ts`, satu objek per serangan, tanpa gambar. Badannya ada di `../character/hiorg.ts` dan seterusnya, dengan alat bersama di `../character/deep.ts`. Badan itu bergerak sendiri dengan membaca keadaan bos, jadi arena hanya menaruh dan memutarnya. Efeknya ada di `effects/abyss.ts`.
 
 ## Isi kode
 
@@ -65,7 +85,7 @@ Aturannya ada di `abyssSkills.ts`, satu objek per serangan, tanpa gambar. Badann
 | `heroActions.ts`, `arenaMotor.ts` | Urutan jurus dan gerak kaki, tanpa gambar |
 | `../adventure/duelPoses.ts` | Pose tiap jurus |
 | `arenaRig.ts`, `cameraFx.ts`, `scenes.ts` | Kamera saat duel, guncangan, adegan pembuka dan penutup |
-| `stage/` | Arena, langit, laut, cahaya, dan pengolahan gambar akhir. Warna 19 wilayah ada di `moods.ts` |
+| `stage/` | Arena, langit, laut, cahaya, dan pengolahan gambar akhir. Warna 20 wilayah ada di `moods.ts`; yang ke-21 untuk nyawa kedua Samorg |
 | `effects/`, `vfx.ts` | Jejak senjata, benturan, peringatan di lantai, partikel |
 | `gear/`, `wearables.ts` | Busana, jubah, senjata, dan foto barang di loker |
 | `hud.ts`, `hud/`, `duel.css`, `style.css` | Tampilan di layar dan menu |
@@ -90,6 +110,6 @@ Tidak ada berkas gambar, model, atau rekaman suara. Tekstur dibuat kartu grafis 
 
 ## Pengujian
 
-- `npm test`. `duel.test.mjs` memeriksa gerak, waktu jurus, adegan, dan tombol. `sound.test.mjs` memeriksa kerasnya suara, sambungan, dan nada. `survival.test.mjs` memeriksa aturan duel, dan `abyss.test.mjs` memeriksa kelima bos palung dan ketiga senjata baru.
+- `npm test`. `duel.test.mjs` memeriksa gerak, waktu jurus, adegan, dan tombol. `sound.test.mjs` memeriksa kerasnya suara, sambungan, dan nada. `survival.test.mjs` memeriksa aturan duel, dan `abyss.test.mjs` memeriksa kelima bos palung dan ketiga senjata baru, `king.test.mjs` memeriksa Samorg.
 - `npm run build` memeriksa tipe lalu membangun situs.
-- Setelah mengubah efek atau tampilan, mainkan minimal wilayah 1, 12, 16, dan 19: satu yang terang, dua yang penuh efek, dan satu yang gelap.
+- Setelah mengubah efek atau tampilan, mainkan minimal wilayah 1, 12, 16, 19, dan 20: satu yang terang, dua yang penuh efek, satu yang gelap, dan yang langitnya berganti di tengah duel.

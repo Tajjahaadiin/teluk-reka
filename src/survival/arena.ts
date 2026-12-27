@@ -20,6 +20,9 @@ export const MAP_ARENA_THEMES: readonly MapArenaTheme[] = [
   { mapLevel: 17, skyTop: 0x04080a, skyHorizon: 0x1d2826, fogColor: 0x1d2826, seaColor: 0x081416, ringEmissive: 0xffb04a, torchColor: 0xffb04a, ambientParticleMode: 'mist' },
   { mapLevel: 18, skyTop: 0x2a1030, skyHorizon: 0xb05a50, fogColor: 0xb05a50, seaColor: 0x12424a, ringEmissive: 0xff7a5c, torchColor: 0xff8a5c, ambientParticleMode: 'gold_petals' },
   { mapLevel: 19, skyTop: 0x020c12, skyHorizon: 0x0e4a4c, fogColor: 0x0e4a4c, seaColor: 0x052a30, ringEmissive: 0x35e0c0, torchColor: 0x46ffd8, ambientParticleMode: 'prism_up' },
+  { mapLevel: 20, skyTop: 0x0a1220, skyHorizon: 0x33475c, fogColor: 0x33475c, seaColor: 0x12263a, ringEmissive: 0x9fc4ff, torchColor: 0xffd08a, ambientParticleMode: 'mist' },
+  // What the last ruler leaves of it when he stands up again.
+  { mapLevel: 21, skyTop: 0x02030a, skyHorizon: 0x1a2350, fogColor: 0x1a2350, seaColor: 0x080c28, ringEmissive: 0xbfd6ff, torchColor: 0x8fb8ff, ambientParticleMode: 'prism_up' },
 ]
 
 export const ARENA_RADIUS = 21.5

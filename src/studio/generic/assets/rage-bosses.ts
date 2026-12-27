@@ -83,7 +83,7 @@ function createStudioSkillPreview(id: RageBossId) {
   const projs: THREE.Group[] = []
   for (let i = 0; i < 6; i++) {
     const pg = new THREE.Group()
-    const core = new THREE.Mesh(projGeos[cfg.projShape], projMat)
+    const core = new THREE.Mesh(projGeos[cfg.projShape as keyof typeof projGeos], projMat)
     core.scale.setScalar(0.22)
     const trail = new THREE.Mesh(trailGeo, trailMat)
     pg.add(core, trail)

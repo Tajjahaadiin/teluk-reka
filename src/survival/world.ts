@@ -8,11 +8,13 @@ import { createKudorg } from '../character/kudorg.ts'
 import { createLentorg } from '../character/lentorg.ts'
 import { createMantorg } from '../character/mantorg.ts'
 import { createNagorg } from '../character/nagorg.ts'
+import { createSamorg } from '../character/samorg.ts'
 import { createPenyorg } from '../character/penyorg.ts'
 import { createRageBoss } from '../character/Ragebosses.ts'
 import { createStorg } from '../character/storg.ts'
 import { createUborg } from '../character/uborg.ts'
 import { createBodyLook } from './effects/body.ts'
+import { RISE_TIME } from './engine.ts'
 import type { BossConfig, BossId, BossState } from './types.ts'
 
 export interface BossWorld {
@@ -71,6 +73,7 @@ const BOSS_FACTORIES: Record<BossId, () => BossRig> = {
   lentorg: createLentorg,
   kudorg: createKudorg,
   nagorg: createNagorg,
+  samorg: createSamorg,
 }
 
 function disposeObjectTree(node: THREE.Object3D) {
@@ -204,7 +207,16 @@ export function createBossWorld(): BossWorld {
       look.rimColor.setHex(p >= 0.8 ? 0xffe2a0 : basic ? config.accentColor : config.uniqueSkill.color)
       return p >= 0.8 ? 2.6 : p * p * 2.2 + (boss.phase === 2 ? 0.7 : 0)
     }
+    if (boss.stance) {
+      // Gold as well: whoever strikes now is the one who is parried.
+      look.rimColor.setHex(0xffd98a)
+      return 1.5 + 0.5 * Math.sin(time * 14)
+    }
     look.rimColor.setHex(config.accentColor)
+    if (boss.state === 'rise') {
+      const left = boss.stateTimer / RISE_TIME
+      return 0.12 + 0.75 * Math.sin(Math.PI * left) ** 4
+    }
     if (roaring > 0) return roaring * 2.4
     if (boss.enrageFlash > 0) return 1 + boss.enrageFlash * 3
     if (boss.armored) return 1.4
@@ -231,6 +243,7 @@ export function createBossWorld(): BossWorld {
         case 'dead':
           return poses.idle
         case 'intro':
+        case 'rise':
         case 'recover':
           return poses.idle
       }
@@ -243,6 +256,7 @@ export function createBossWorld(): BossWorld {
       case 'telegraph':
         return boss.phase === 2 ? poses.enraged : poses.attack
       case 'dead':
+      case 'rise':
       case 'staggered':
         return poses.idle
       case 'intro':

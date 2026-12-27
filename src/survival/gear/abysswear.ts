@@ -6,7 +6,7 @@ import {
 } from './craft.ts'
 import { createSway, onBody, piece, type Piece } from './piece.ts'
 
-/** What the five rulers of the trench leave behind. */
+/** What the rulers of the trench leave behind. */
 
 const TAU = Math.PI * 2
 const rad = THREE.MathUtils.degToRad
@@ -317,6 +317,92 @@ export function dragonHorns(): Piece {
     update(wear) {
       sway.follow(wear, material.bend)
       material.light.set(0.9 + 0.3 * Math.sin(wear.time * 1.4), wear.time)
+    },
+  }
+}
+
+// --- Mahkota Penyelam Pertama ----------------------------------------------------------------
+
+/** A small anchor that points away from the origin along +Y. */
+function littleAnchor(craft: Craft, place: THREE.Matrix4) {
+  const light = new THREE.Color(0xbfd6ff)
+  const old: Paint = (skin, u, v) => {
+    skin.color.multiplyScalar(0.62 + 0.4 * Math.abs(Math.sin(v * 9 + u * 6)))
+    const tip = ease(0.8, 1, Math.abs(v - 0.5) * 2)
+    skin.color.lerp(light, tip * 0.7)
+    skin.glow = tip * 0.9
+  }
+  craft.add(sweep({ path: [v3(0, 0, 0), v3(0, 0.17, 0), v3(0, 0.36, 0)], width: t => 0.02 + 0.008 * t, steps: 16, lids: true }), GOLD, place.clone())
+  craft.add(new THREE.TorusGeometry(0.03, 0.009, 10, 24).translate(0, -0.03, 0), GOLD, place.clone())
+  craft.add(sweep({ path: [v3(-0.085, 0.05, 0), v3(0, 0.05, 0), v3(0.085, 0.05, 0)], width: () => 0.011, steps: 8, lids: true }), GOLD, place.clone())
+  craft.add(sweep({ path: [v3(-0.17, 0.23, 0), v3(-0.12, 0.34, 0), v3(0, 0.4, 0), v3(0.12, 0.34, 0), v3(0.17, 0.23, 0)], section: LENS, up: v3(0, 0, 1), width: t => 0.008 + 0.026 * Math.sin(Math.PI * t), height: t => 0.006 + 0.014 * Math.sin(Math.PI * t), steps: 36 }), GOLD, place.clone(), old)
+}
+
+/** Half of the first diver's helmet, broken from within, and his anchors that still circle it. */
+export function drownedCrown(): Piece {
+  const craft = new Craft()
+  const material = craftMaterial()
+  const moon = new THREE.Color(0x9fc4ff)
+  const green = new THREE.Color(0x3f7d72)
+  const copper = finish(0xa8643c, 0.95, 0.34)
+  const jag = (u: number) => 0.09 * Math.abs(((u * 7.3) % 1) * 2 - 1) + 0.06 * Math.abs(((u * 17.1 + 0.3) % 1) * 2 - 1)
+  // The shell covers crown and nape; its torn edge opens towards the face.
+  craft.add(
+    sheet((u, v, out) => {
+      const round = (u - 0.5) * TAU
+      const front = 0.5 + 0.5 * Math.cos(round)
+      const reach = (1.72 - 0.86 * front ** 1.5) + jag(u) * (0.7 + 0.6 * front)
+      const down = 0.02 + v * reach
+      const r = HELMET + 0.055 + 0.05 * v ** 6
+      out.set(Math.sin(round) * Math.sin(down) * r, Math.cos(down) * r, Math.cos(round) * Math.sin(down) * r)
+    }, 150, 44, () => 0.026),
+    copper, null,
+    (skin, u, v) => {
+      const spots = 0.5 + 0.5 * Math.sin(u * 47 + 3 * Math.sin(v * 9)) * Math.sin(v * 23 + 2 * Math.sin(u * 31))
+      const age = ease(0.55, 0.9, spots) * 0.75
+      skin.color.multiplyScalar(0.72 + 0.4 * v).lerp(green, age)
+      skin.metal *= 1 - 0.6 * age
+      skin.rough += 0.3 * age
+      const seam = Math.min(Math.abs(((u * 4 + 0.5) % 1) - 0.5) * 6, Math.abs(v - 0.5) * 9)
+      if (seam < 0.12) skin.color.multiplyScalar(0.45)
+      const torn = ease(0.945, 0.985, v)
+      skin.color.lerp(moon, torn)
+      skin.metal *= 1 - torn
+      skin.glow = torn * 1.7
+    },
+  )
+  for (let i = 0; i < 4; i++) {
+    const round = (i / 4) * TAU + Math.PI / 4
+    for (let k = 1; k < 5; k++) {
+      const down = 0.2 + k * 0.17
+      if (Math.cos(round) > 0 && k > 3) continue
+      craft.add(new THREE.SphereGeometry(0.028, 12, 8), GOLD, put(Math.sin(round) * Math.sin(down) * 0.985, Math.cos(down) * 0.985, Math.cos(round) * Math.sin(down) * 0.985))
+    }
+  }
+  // The window he looked through, pushed up like a visor.
+  const pane = put(0, 0.78, 0.6, -0.92, 0, 0)
+  craft.add(lathe([[0.2, -0.05], [0.255, -0.06], [0.285, -0.02], [0.285, 0.03], [0.25, 0.06], [0.215, 0.05], [0.2, 0.02]], 60), GOLD, pane.clone().multiply(put(0, 0, 0, Math.PI / 2, 0, 0)), (skin, u) => skin.color.multiplyScalar(0.68 + 0.4 * Math.abs(Math.sin(u * TAU * 12))))
+  for (let i = 0; i < 8; i++) craft.add(new THREE.SphereGeometry(0.022, 10, 8), GOLD, pane.clone().multiply(put(Math.sin((i / 8) * TAU) * 0.25, Math.cos((i / 8) * TAU) * 0.25, 0.055)))
+  for (const x of [-0.07, 0.07]) craft.add(sweep({ path: [v3(x, -0.2, 0.02), v3(x, 0, 0.05), v3(x, 0.2, 0.02)], width: () => 0.014, steps: 12 }), IRON, pane)
+  craft.add(gem([[0, -0.03], [0.19, -0.02], [0.2, 0], [0.12, 0.03], [0, 0.045]], 14), finish(0x7fa8ff, 0, 0.06, 1.1), pane.clone().multiply(put(0, 0, 0, Math.PI / 2, 0, 0)), (skin, _u, _v, at) => {
+    const crackLine = line(Math.sin(at.x * 31 + at.y * 12), 0.16) * 0.8
+    skin.color.lerp(new THREE.Color(0xffffff), crackLine)
+    skin.glow = 0.9 + crackLine
+  })
+  const helmet = craft.mesh('Helm pecah', material)
+
+  const ring = new Craft()
+  for (let i = 0; i < 9; i++) littleAnchor(ring, new THREE.Matrix4().makeRotationZ((i / 9) * TAU).multiply(put(0, 1.02, 0)))
+  ring.add(hoop(1.05, 0.008, 0.012, 140), finish(0xbfd6ff, 0, 0.2, 1.8), put(0, 0, 0, Math.PI / 2, 0, 0))
+  const halo = ring.mesh('Lingkaran jangkar', material)
+  halo.position.set(0, 0.34, -0.62)
+  halo.rotation.x = -0.16
+  return {
+    root: onHelmet('Mahkota Penyelam Pertama', helmet, halo),
+    update(wear) {
+      halo.rotation.z = wear.time * 0.16
+      halo.position.y = 0.34 + 0.025 * Math.sin(wear.time * 1.3)
+      material.light.set(0.95 + 0.3 * Math.sin(wear.time * 1.2), wear.time)
     },
   }
 }
