@@ -145,6 +145,28 @@ const HARMONIES: readonly Harmony[] = [
       [64, 8, 69], [72, 8, 72], [80, 12, 72], [92, 4, 67], [96, 8, 68], [104, 8, 72], [112, 8, 73], [120, 8, 69],
     ],
   },
+  // The first diver: a sailor's song whose last line nobody remembers.
+  {
+    chords: [
+      [38, 53, 57, 62], [38, 53, 58, 62], [31, 55, 58, 62], [37, 55, 57, 64],
+      [41, 53, 57, 62], [39, 55, 58, 63], [34, 53, 58, 65], [33, 55, 61, 64],
+    ],
+    line: [
+      [0, 6, 57], [6, 2, 57], [8, 4, 62], [12, 4, 60], [16, 12, 58], [28, 4, 57], [32, 6, 55], [38, 2, 55], [40, 4, 58], [44, 4, 57], [48, 16, 52],
+      [64, 6, 53], [70, 2, 55], [72, 4, 57], [76, 4, 60], [80, 12, 58], [92, 4, 55], [96, 8, 53], [104, 8, 58], [112, 8, 57], [120, 8, 61],
+    ],
+  },
+  // His second life: the same song, and now the sea sings it.
+  {
+    chords: [
+      [38, 57, 62, 65], [32, 56, 60, 65], [31, 58, 62, 67], [37, 57, 61, 64],
+      [34, 58, 62, 65], [40, 55, 58, 64], [39, 58, 63, 67], [33, 57, 61, 64],
+    ],
+    line: [
+      [0, 6, 69], [6, 2, 69], [8, 4, 74], [12, 4, 72], [16, 12, 72], [28, 4, 68], [32, 6, 70], [38, 2, 70], [40, 8, 74], [48, 16, 73],
+      [64, 6, 74], [70, 2, 72], [72, 8, 70], [80, 12, 76], [92, 4, 70], [96, 8, 75], [104, 8, 70], [112, 8, 73], [120, 8, 69],
+    ],
+  },
 ]
 
 /** Rest between the notes of a pulse. */
@@ -197,6 +219,14 @@ const GAITS = {
     wildDrum: [1, 0, 0.4, 0.8, 0, 0.4, 0.9, 0.4, 1, 0, 0.4, 0.8, 0, 0.5, 0.8, 0.6],
     iron: [0.6, 0, 0, 0, 0, 0, 0.45, 0, 0, 0, 0, 0.5, 0, 0, 0.6, 0],
   },
+  // Blow, blow, and one that lets you wait.
+  duel: {
+    calm: [0, _, 0, _, _, 1, _, 0, 0, _, 2, _, _, 0, 1, _],
+    wild: [0, 0, 2, 0, 1, 0, 3, 0, 0, 1, 2, 0, 0, 3, 2, 1],
+    drum: [1, 0, 0.6, 0, 0, 0, 0, 0.8, 0, 0, 0.5, 0, 0, 0, 0, 0],
+    wildDrum: [1, 0, 0.7, 0, 0.5, 0, 0, 0.9, 0.4, 0, 0.8, 0, 0, 0.7, 0.5, 0.6],
+    iron: [0, 0, 0, 0, 0, 0, 0, 0.6, 0, 0, 0, 0, 0, 0, 0.8, 0],
+  },
 } satisfies Record<string, Gait>
 
 interface Score {
@@ -221,13 +251,16 @@ const SCORES: readonly Score[] = [
   { harmony: 1, key: -3, tempo: 100, gait: 'chase', lead: 'strings' },
   { harmony: 3, key: 0, tempo: 78, gait: 'giant', lead: 'choir' },
 ]
-/** The five rulers of the deep, who cast no shadow. */
+/** The rulers of the deep, who cast no shadow. */
 const DEEP_SCORES: readonly Score[] = [
   { harmony: 4, key: 1, tempo: 92, gait: 'hunt', lead: 'horns' },
   { harmony: 5, key: -1, tempo: 104, gait: 'chase', lead: 'strings', glitter: true },
   { harmony: 6, key: -3, tempo: 68, gait: 'giant', lead: 'choir', glitter: true },
   { harmony: 7, key: 2, tempo: 106, gait: 'ride', lead: 'horns' },
   { harmony: 8, key: -2, tempo: 88, gait: 'march', lead: 'choir' },
+  // The first of them all, and what he becomes when he may not die.
+  { harmony: 9, key: 0, tempo: 98, gait: 'duel', lead: 'horns' },
+  { harmony: 10, key: 0, tempo: 102, gait: 'duel', lead: 'choir', glitter: true },
 ]
 const RAGE_TEMPO = 1.12
 const WILD_TEMPO = 1.14
@@ -424,6 +457,23 @@ export function arrivalPiece(map: number): Piece {
       if (step === 12) return [{ on: 'surge', loud: 0.9 }]
       if (step >= 24 && step % 2 === 0) return [{ on: 'taiko', tune: key, loud: 0.3 + (step - 24) * 0.08 }]
       return []
+    },
+  }
+}
+
+/** He lies still. Then something under the armour begins to beat. */
+export function hushPiece(map: number): Piece {
+  const { key } = scoreOf(map)
+  return {
+    pace: 0.13,
+    steps: 64,
+    once: true,
+    play(step) {
+      const cues: Cue[] = []
+      if (step === 1) cues.push({ on: 'strings', midi: 38 + key, for: 60, loud: 0.4, bright: 420, rise: 0.8, fall: 0.8 }, { on: 'strings', midi: 62 + key, for: 60, loud: 0.16, bright: 3600, rise: 1.2, fall: 0.8, shiver: 11 })
+      if (step >= 2 && step % 6 === 2) cues.push({ on: 'taiko', tune: key - 2, loud: Math.min(0.9, 0.3 + step * 0.03) })
+      if (step >= 2 && step % 6 === 4) cues.push({ on: 'taiko', tune: key - 4, loud: Math.min(0.6, 0.2 + step * 0.02) })
+      return cues
     },
   }
 }

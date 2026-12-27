@@ -7,6 +7,7 @@ import type { Projectile } from '../types.ts'
 
 const WATER_VERTEX = /* glsl */ `
 uniform vec4 uTide; // radius, share of life, seed, seconds
+uniform float uWay; // 1 runs outwards, -1 closes in
 varying vec3 vTide; // round, up the wave, height
 varying vec3 vRay;
 varying vec3 vN;
@@ -26,10 +27,11 @@ void main() {
   float peak = smoothstep(.4, .66, up) * (1. - front);
   float along = mix(-2.7, .2, up < .66 ? up / .66 : 1.) + (.34 + .3 * hills) * smoothstep(.44, .66, up) * pow(1. - front, 1.8) + .5 * torn * peak;
   float high = max(0., pow(back, 2.1) * (1. - pow(front, 1.2)) + .62 * torn * peak);
-  vec3 at = vec3(way.x * (uTide.x + along), high * tall, way.y * (uTide.x + along));
+  along *= uWay;
+  vec3 at = vec3(way.x * max(0., uTide.x + along), high * tall, way.y * max(0., uTide.x + along));
   vTide = vec3(a, up, high * tall);
   vPlace = way * (uTide.x * .35 + along + (1. - high) * front * 1.3);
-  vN = normalize(vec3(way.x * mix(-.5, 1., front), mix(.8, .3, front), way.y * mix(-.5, 1., front)));
+  vN = normalize(vec3(uWay * way.x * mix(-.5, 1., front), mix(.8, .3, front), uWay * way.y * mix(-.5, 1., front)));
   vec4 world = modelMatrix * vec4(at, 1.);
   vRay = world.xyz - cameraPosition;
   gl_Position = projectionMatrix * viewMatrix * world;
@@ -123,7 +125,7 @@ void main() {
   gl_FragColor = vec4(color, 0.);
 }`
 
-const TIDES = 5
+const TIDES = 7
 const BOLTS = 6
 const SPIKES = 128
 const SPIKE_LIFE = 1.25
@@ -227,7 +229,7 @@ export function createAbyssEffects(): AbyssEffects {
 
   const water = tideGeometry()
   const walls = Array.from({ length: TIDES }, () => {
-    const uniforms = { uTide: { value: new THREE.Vector4() }, uColor: { value: new THREE.Color() }, uSky: sky, uNoise: noise }
+    const uniforms = { uTide: { value: new THREE.Vector4() }, uWay: { value: 1 }, uColor: { value: new THREE.Color() }, uSky: sky, uNoise: noise }
     const mesh = new THREE.Mesh(
       water,
       new THREE.ShaderMaterial({
@@ -304,7 +306,11 @@ export function createAbyssEffects(): AbyssEffects {
         const { mesh, uniforms } = walls[used++]
         mesh.visible = true
         mesh.position.set(p.x, p.y - 0.08, p.z)
-        uniforms.uTide.value.set(p.radius + TIDE_WIDTH * 0.4, 1 - p.life / 3.2, (p.id * 0.37) % 1, time)
+        const way = (p.speed ?? 1) < 0 ? -1 : 1
+        // A ring that closes in keeps its height until it meets itself.
+        const share = way > 0 ? 1 - p.life / 3.2 : 0.55 * Math.max(0, 1 - p.life / 0.3)
+        uniforms.uWay.value = way
+        uniforms.uTide.value.set(p.radius + TIDE_WIDTH * 0.4 * way, share, (p.id * 0.37) % 1, time)
         uniforms.uColor.value.setHex(p.color)
       }
       for (let i = used; i < TIDES; i++) walls[i].mesh.visible = false

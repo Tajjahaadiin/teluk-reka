@@ -1,5 +1,6 @@
 import type * as THREE from 'three'
 import { BOSS_ROSTER } from '../bosses.ts'
+import { KING_NAMES } from '../kingSkills.ts'
 import { WEAPONS, type BossState, type RelicId, type WeaponId } from '../types.ts'
 import { ICONS, ITEM_ICONS, RELIC_ICONS, WEAPON_ICONS } from './icons.ts'
 
@@ -359,11 +360,12 @@ export function createDuelHud(actions: DuelHudActions) {
 
   function updateFoe(boss: BossState, dt: number) {
     const { config } = boss
-    const key = `${config.mapIndex}`
+    const { risen } = boss
+    const key = `${config.mapIndex}${risen ? '+' : ''}`
     const ratio = boss.maxHp > 0 ? clamp01(boss.hp / boss.maxHp) : 0
     if (key !== foeKey) {
       foeKey = key
-      foeName(config.name)
+      foeName(risen ? config.secondLife!.name : config.name)
       foeBar.jump(ratio)
       foeBarEl.setAttribute('aria-valuemax', String(boss.maxHp))
       sum = sumTime = 0
@@ -381,11 +383,13 @@ export function createDuelHud(actions: DuelHudActions) {
     foePoise.set(broken ? clamp01(boss.stateTimer / STAGGER_SECONDS) : poise, dt)
     foe.classList.toggle('broken', broken)
     foe.classList.toggle('raging', boss.phase === 2)
+    foe.classList.toggle('risen', risen)
     foe.classList.toggle('warded', Boolean(boss.rangedShield))
-    foeState(broken ? 'Goyah' : boss.rangedShield ? 'Perisai adaptif, serang dari dekat' : boss.phase === 2 ? 'Fase II' : '')
+    foeState(broken ? 'Goyah' : boss.rangedShield ? 'Perisai adaptif, serang dari dekat' : boss.stance ? 'Menunggu pukulanmu' : risen ? 'Kehidupan kedua' : boss.phase === 2 ? 'Fase II' : '')
 
-    if (boss.state === 'telegraph' && boss.attackKind === config.uniqueSkill.id) {
-      announceSkill(config.uniqueSkill.name, config.uniqueSkill.color)
+    const known = boss.attackKind === config.uniqueSkill.id ? config.uniqueSkill.name : config.mind === 'king' ? KING_NAMES[boss.attackKind] : undefined
+    if (boss.state === 'telegraph' && known) {
+      announceSkill(known, config.uniqueSkill.color)
     } else if (skillTime > 0) {
       skillTime -= dt
       if (skillTime <= 0) foeSkill.classList.remove('show')

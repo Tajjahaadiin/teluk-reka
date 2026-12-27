@@ -1,3 +1,5 @@
+import { RISE_TIME } from './engine.ts'
+import { COMBOS, CRACK, kingTime } from './kingSkills.ts'
 import type { SoundName } from './sound/bank.ts'
 import { createMixer, createStore, type Lasting, type Mixer, type Play, type Stock, type Store } from './sound/mixer.ts'
 import { createMusic, type Mood } from './sound/music.ts'
@@ -58,7 +60,7 @@ const BLASTS: readonly SoundName[] = ['blastTide', 'blastBolt', 'blastMagma', 'b
 const SHRILL = new Set([1, 3, 5])
 /** The territories of the deep begin here; their rulers have sounds of their own. */
 const DEEP = 14
-const DEEP_BLASTS: readonly SoundName[] = ['blastSand', 'blastSting', 'blastMaw', 'blastCoral', 'blastOcean']
+const DEEP_BLASTS: readonly SoundName[] = ['blastSand', 'blastSting', 'blastMaw', 'blastCoral', 'blastOcean', 'blastKing']
 const DEEP_SHRILL = new Set([15, 17])
 const blastOf = (map: number): SoundName => (map >= DEEP ? DEEP_BLASTS[(map - DEEP) % DEEP_BLASTS.length] : BLASTS[map % BLASTS.length])
 /** Special attacks in which the boss turns into a grinding wheel. */
@@ -165,6 +167,9 @@ function createConductor(mixer: Mixer) {
   let breath: Lasting | null = null
   /** Several rows of coral break out at once; one sound is enough. */
   let sprouted = false
+  /** Blows of the king's string that were heard, and chains that were. */
+  let blows = 0
+  let snapped = false
   let sea: Lasting | null = null
   let wind: Lasting | null = null
   let storm: Lasting | null = null
@@ -230,6 +235,12 @@ function createConductor(mixer: Mixer) {
     if (boss.attackKind === 'lance_waltz') {
       there('swingHeavy', x, z, { loud: 1.5, speed: 1.12 })
       there('thrust', x, z, { at: 0.04, loud: 0.9, speed: 1.2 })
+      return
+    }
+    if (boss.config.mind === 'king') {
+      const all = radius > 4
+      there('swingHeavy', x, z, { loud: all ? 1.7 : 1.4, speed: all ? 0.8 : 0.96 })
+      there('thrust', x, z, { at: 0.03, loud: 0.9, speed: all ? 0.86 : 1.05 })
       return
     }
     // The king of the abyss leaves his place before he strikes.
@@ -341,6 +352,32 @@ function createConductor(mixer: Mixer) {
       case 'skyBolt':
         there('bolt', event.x, event.z, { speed: 0.9 + Math.random() * 0.25 })
         break
+      case 'blast':
+        there(event.kind, event.x, event.z, { loud: event.kind === 'anchor' ? 1 : 0.85, speed: 0.94 + Math.random() * 0.12 })
+        break
+      case 'chainSnap':
+        if (snapped) break
+        snapped = true
+        fromBoss('chain', { loud: 1.2 })
+        break
+      case 'bubble':
+        there('breather', event.x, event.z, { loud: 1.1 })
+        break
+      case 'flood':
+        play('blastOcean', { loud: 1.25, speed: 0.94 })
+        play('surf', { loud: 1.1, speed: 1.2 })
+        mixer.duck(0.45, 1.1)
+        break
+      case 'riposte':
+        there('parry', event.x, event.z, { speed: 0.78, loud: 1.1 })
+        there('stance', event.x, event.z, { loud: 0.6, speed: 1.2 })
+        mixer.duck(0.6, 0.9)
+        break
+      case 'bossRise':
+        fromBoss('groan', { speed: depth() * 0.8, echo: 1.3 })
+        play('weight', { loud: 1.1, speed: 0.8 })
+        mixer.duck(0.95, 1.4)
+        break
       case 'spikes':
         if (sprouted) break
         sprouted = true
@@ -390,10 +427,56 @@ function createConductor(mixer: Mixer) {
     }
   }
 
+  /** The first diver has more to say than all the others. */
+  function watchKing(boss: BossState, kind: string) {
+    if (boss.state !== bossState) {
+      blows = 0
+      if (boss.state === 'telegraph') {
+        const length = Math.max(0.3, boss.telegraphDuration)
+        if (kind === 'closing_sea' || kind === 'no_surface') fromBoss('maelstrom', { speed: 1.6 / length, loud: 1.1 })
+        if (kind === 'lighthouse') fromBoss('riser', { speed: 1.37 / (length + 0.35) })
+        if (kind === 'anchor_chains') fromBoss('chain', { loud: 0.45, speed: 0.7 })
+        if (kind === 'riposte') play('guard', { speed: 0.7, loud: 1.2 })
+        if (kind === 'sky_plunge') fromBoss('lunge', { at: length * 0.85, speed: 0.8, loud: 1.2 })
+      } else if (boss.state === 'execute' && kind === 'drowned_shades') fromBoss('warp', { loud: 0.9 })
+      return
+    }
+    if (boss.state !== 'execute') return
+    const now = kingTime(boss)
+    if (kind === 'king_combo') {
+      const combo = COMBOS[boss.pattern] ?? COMBOS[0]
+      while (blows < combo.length && now >= combo[blows].at) {
+        if (combo[blows].kind === 'thrust') {
+          fromBoss('lunge', { speed: 1.3, loud: 1.1 })
+          fromBoss('thrust', { speed: 0.8, loud: 1.3 })
+        }
+        blows += 1
+      }
+      return
+    }
+    if (boss.subStep === bossStep) return
+    const step = boss.subStep
+    if (kind === 'trident_storm') {
+      if (step === 1) fromBoss('launch', { loud: 1.2, speed: 0.7 })
+      if (step === 5) there('dive', boss.targetX, boss.targetZ, { at: 0.36, speed: 1.9, loud: 0.8 })
+      if (step === 6) fromBoss('deflect', { speed: 0.72, loud: 1.2 })
+    }
+    if (kind === 'drowned_shades') {
+      const mark = boss.marks.at(-1)
+      if (mark && now < 3.1) there('lure', mark.x, mark.z, { speed: 0.55, loud: 1.2 })
+      fromBoss('lunge', { speed: 1.45, loud: 0.8 })
+    }
+    if (kind === 'sky_plunge') {
+      if (step % 2 === 1) fromBoss('dive', { speed: 1.8 })
+      else fromBoss('lunge', { at: 0.12, speed: 0.85, loud: 0.9 })
+    }
+  }
+
   /** What the boss does without an event of its own. */
   function watchBoss(now: SoundFrame) {
     const { boss } = now
     const kind = boss.attackKind
+    if (boss.config.mind === 'king') watchKing(boss, kind)
     if (boss.state !== bossState) {
       if (boss.state === 'telegraph') {
         // The breath is over exactly when the blow comes.
@@ -445,7 +528,7 @@ function createConductor(mixer: Mixer) {
       if (shot.behavior === 'tide_ring') tides += 1
       else if (shot.behavior === 'homing' && kind === 'lure_swarm') lures += 1
       // Bolts are heard when they strike, and the breath is one long sound.
-      else if (shot.behavior !== 'sky_bolt' && shot.behavior !== 'breath') launched += 1
+      else if (shot.behavior !== 'sky_bolt' && shot.behavior !== 'breath' && shot.behavior !== 'anchor') launched += 1
     }
     if (tides > 0) fromBoss('surf')
     if (lures > 0) fromBoss('lure')
@@ -476,7 +559,7 @@ function createConductor(mixer: Mixer) {
     }
     if (running) watchBoss(now)
     skipWave = false
-    sprouted = false
+    sprouted = snapped = false
 
     const fighting = running && now.mood === 'duel'
     holding = keep(holding, 'holding', fighting && charge > 0.02, 0.35 + charge * 0.9, 0.8 + charge * 0.7)
@@ -503,7 +586,9 @@ function createConductor(mixer: Mixer) {
 
     if (now.mood !== 'title') bossPhase = boss.phase
     else bossPhase = 1
-    music.follow(now.mood, now.map, bossPhase as 1 | 2)
+    // Between two lives there is only a heartbeat.
+    const still = now.mood === 'duel' && boss.state === 'rise' && boss.stateTimer > RISE_TIME - CRACK
+    music.follow(still ? 'hush' : now.mood, now.map + (now.mood !== 'title' && boss.risen ? 1 : 0), bossPhase as 1 | 2)
     music.update()
     mixer.veil(!running && (now.mood === 'duel' || now.mood === 'arrival') && boss.state !== 'dead')
   }

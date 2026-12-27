@@ -169,6 +169,20 @@ export const MOODS: readonly Mood[] = [
     sea: 0x04323a, sand: 0x5f7470, stone: 0x51655f, grass: 0x2f7a66, coral: 0x5cffd8, coralPower: 1.45,
     exposure: 1.14, shadow: 0x03171e, light: 0xe8fff6, saturation: 1.02,
   }),
+  // 20 · a cold moon over the place where the first diver went down
+  mood({
+    zenith: 0x060b16, sky: 0x26384e, haze: 0x54687c, density: 0.0088, glow: 0xdfe9ff, glowPower: 1,
+    sun: 0xdde8ff, sunPower: 4.2, sunAt: -64, sunHeight: 30, ambient: 1.3, cloud: 0x8094aa, cover: 0.62, stars: 0.8,
+    sea: 0x122a3e, sand: 0x7b8088, stone: 0x666c76, grass: 0x4c5c5e, coral: 0xffcf8a, coralPower: 1.5,
+    exposure: 1.1, shadow: 0x0a1426, light: 0xf2f5ff, saturation: 0.86,
+  }),
+  // 20, once he has risen: the sea has put out the moon
+  mood({
+    zenith: 0x010208, sky: 0x0b1240, haze: 0x1c2a66, density: 0.0082, glow: 0x8fb4ff, glowPower: 1.05,
+    sun: 0xc4d6ff, sunPower: 3.9, sunAt: 21, sunHeight: 23, ambient: 1.4, cloud: 0x3a4c9a, cover: 0.5, stars: 1,
+    eclipse: 1, sea: 0x060c30, sand: 0x5d688c, stone: 0x505a80, grass: 0x35509a, coral: 0xb8d4ff, coralPower: 1.8,
+    exposure: 1.16, shadow: 0x050a2c, light: 0xf0f4ff, saturation: 1.08,
+  }),
 ]
 
 export function moodOf(mapIndex: number): Mood {

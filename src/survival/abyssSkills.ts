@@ -1,14 +1,15 @@
 import { arenaHeight } from './arena.ts'
-import type { AbyssSkillId, BossConfig, BossState, CombatEvent, Projectile } from './types.ts'
+import { KING_SKILLS } from './kingSkills.ts'
+import { beat, burst, distance, ease, face, footing, heading, inCone, shake, step, towards, warn, type AbyssSkill, type SkillStage } from './skillKit.ts'
+import type { AbyssSkillId } from './types.ts'
 
 /**
- * What the five rulers of the deep do besides charging, slamming and shooting.
+ * What the rulers of the deep do besides charging, slamming and shooting. The skills of
+ * the last of them live in `kingSkills.ts`.
  * Every skill answers to something the hero can do: roll through it, jump over it,
  * walk to the safe side of it or parry it. Pure rules, like the engine that runs them.
  */
 
-/** Half the opening of a cone, as the warning on the ground shows it. */
-const CONE_COS = 0.454
 /** How deep a boss swims under the sand, and from where it is out of reach. */
 export const UNDER_SAND = -2.15
 export const OUT_OF_REACH = -1.2
@@ -16,94 +17,6 @@ export const OUT_OF_REACH = -1.2
 export const TIDE_WIDTH = 0.6
 export const TIDE_HEIGHT = 0.5
 export const TIDE_SPEED = 10.5
-
-export interface SkillStage {
-  readonly boss: BossState
-  readonly cfg: BossConfig
-  readonly events: CombatEvent[]
-  /** The hero. */
-  readonly px: number
-  readonly py: number
-  readonly pz: number
-  readonly dt: number
-  /** Seconds since the attack itself began. */
-  readonly time: number
-  /** Puts the boss somewhere on the island, `lift` metres above or below its usual height. */
-  move(x: number, z: number, lift?: number): void
-  hurt(damage: number): void
-  shoot(shot: Partial<Projectile> & Pick<Projectile, 'x' | 'y' | 'z' | 'damage' | 'life' | 'radius' | 'color'>): void
-  random(): number
-}
-
-export interface AbyssSkill {
-  /** Seconds of warning, and of the attack itself. */
-  windup(boss: BossState): number
-  length(boss: BossState): number
-  warn(stage: SkillStage): void
-  /** Every frame of the wind-up. */
-  gather?(stage: SkillStage, progress: number): void
-  act(stage: SkillStage): void
-}
-
-const ease = (t: number) => {
-  const x = Math.max(0, Math.min(1, t))
-  return x * x * (3 - 2 * x)
-}
-
-/** True once, in the frame in which beat number `index` falls due. */
-function beat({ boss, time }: SkillStage, index: number, at: number): boolean {
-  if (boss.subStep !== index || time < at) return false
-  boss.subStep += 1
-  return true
-}
-
-/** Unit direction from the boss to the hero. */
-function towards({ boss, px, pz }: SkillStage): [number, number] {
-  const x = px - boss.x
-  const z = pz - boss.z
-  const length = Math.hypot(x, z)
-  return length > 1e-6 ? [x / length, z / length] : [Math.sin(boss.yaw), Math.cos(boss.yaw)]
-}
-
-const distance = ({ boss, px, pz }: SkillStage) => Math.hypot(px - boss.x, pz - boss.z)
-const footing = ({ px, py, pz }: SkillStage) => py - arenaHeight(px, pz)
-
-/** Turns the boss and its blow towards the hero. */
-function face(stage: SkillStage) {
-  const [x, z] = towards(stage)
-  stage.boss.attackDirX = x
-  stage.boss.attackDirZ = z
-  stage.boss.yaw = Math.atan2(x, z)
-}
-
-const heading = ({ boss }: SkillStage) => Math.atan2(boss.attackDirX, boss.attackDirZ)
-
-function step(stage: SkillStage, speed: number) {
-  const { boss, dt } = stage
-  stage.move(boss.x + boss.attackDirX * speed * dt, boss.z + boss.attackDirZ * speed * dt)
-}
-
-function inCone(stage: SkillStage, radius: number): boolean {
-  const { boss, cfg } = stage
-  const far = distance(stage)
-  if (far > radius) return false
-  const [x, z] = towards(stage)
-  return far <= cfg.radius || x * boss.attackDirX + z * boss.attackDirZ >= CONE_COS
-}
-
-type Warning = Extract<CombatEvent, { type: 'telegraph' }>
-
-function warn(stage: SkillStage, shape: Warning['shape'], duration: number, changes: Partial<Warning> = {}) {
-  const { boss, cfg, events } = stage
-  events.push({ type: 'telegraph', shape, x: boss.x, z: boss.z, rotY: heading(stage), duration, color: cfg.uniqueSkill.color, ...changes })
-}
-
-function burst(stage: SkillStage, x: number, z: number, radius: number, color = stage.cfg.uniqueSkill.color) {
-  stage.events.push({ type: 'impactBurst', mapLevel: stage.cfg.mapIndex + 1, x, y: arenaHeight(x, z), z, color, radius })
-}
-
-const shake = (stage: SkillStage, amount: number, axisBias: 'radial' | 'vertical' | 'lateral' = 'vertical') =>
-  stage.events.push({ type: 'cameraFx', fx: { shake: amount, axisBias } })
 
 // --- Hiorg, the hammerhead --------------------------------------------------
 
@@ -431,6 +344,7 @@ export const ABYSS_SKILLS: Record<AbyssSkillId, AbyssSkill> = {
   coral_lances: coralLances,
   tide_call: tideCall,
   dragon_breath: dragonBreath,
+  ...KING_SKILLS,
 }
 
 export function abyssSkill(kind: string): AbyssSkill | undefined {

@@ -9,11 +9,12 @@ import { BOSS_ROSTER } from './bosses.ts'
 import { createCameraFx } from './cameraFx.ts'
 import { bindCombatInput, type SpaceKey } from './combatInput.ts'
 import { createBodyLook } from './effects/body.ts'
-import { createCombatEngine } from './engine.ts'
+import { createCombatEngine, RISE_TIME } from './engine.ts'
 import { getCosmeticById, getWeaponSkinById } from './cosmetics.ts'
 import { createPortraits } from './gear/portraits.ts'
 import { createHeldWeapon } from './heldWeapon.ts'
 import { createHeroActions } from './heroActions.ts'
+import { CRACK } from './kingSkills.ts'
 import { createCombatHud, type CombatHudSnapshot, type WardrobeView } from './hud.ts'
 import { createScenes } from './scenes.ts'
 import { bindMenuSounds } from './menuSounds.ts'
@@ -164,6 +165,8 @@ let wardrobeDragging = false
 let wardrobeLastX = 0
 let time = 0
 let last = performance.now()
+/** The boss has broken out of its first death, and the sky with it. */
+let eclipsed = false
 /** Territory whose boss was introduced last; a retry goes straight into the duel. */
 let introduced = -1
 
@@ -282,6 +285,7 @@ function loadCurrentMap() {
   stage.setMood(cfg.mapIndex)
   stage.setStorm(engine.state.boss.phase === 2)
   arena.setTheme(stage.mood, cfg.mapIndex + 1, engine.state.boss.phase === 2)
+  eclipsed = false
   vfx.clear()
   vfx.setMood(stage.mood)
   vfx.setBody(world.size.middle, world.size.top)
@@ -320,6 +324,22 @@ function enterDuel() {
   hud.arrive(`Wilayah ${config.mapIndex + 1}`, config.name, config.title.replace(/^Map \d+\s*·\s*(Rage\s*·\s*)?/i, ''), 3.4)
 }
 
+/** The moment in which a beaten boss begins its second life: sky, light and music change at one blow. */
+function eclipse() {
+  const { boss, mapIndex } = engine.state
+  eclipsed = true
+  stage.setMood(mapIndex + 1)
+  stage.setStorm(true)
+  arena.setTheme(stage.mood, mapIndex + 2, true)
+  vfx.setMood(stage.mood)
+  vfx.roar(boss.x, boss.z, boss.config.accentColor)
+  sfx.play({ type: 'roar', size: world.size.top })
+  cameraFx.addShake(0.7)
+  cameraFx.addFovKick(4)
+  const { name, title } = boss.config.secondLife!
+  hud.arrive('Bangkit lagi', name, title.replace(/^Map \d+\s*·\s*/, ''), 2.5)
+}
+
 function handleEvents(events: readonly CombatEvent[]) {
   for (const ev of events) {
     vfx.emit(ev)
@@ -337,7 +357,7 @@ function handleEvents(events: readonly CombatEvent[]) {
       hud.toast(`${ev.bossName} goyah`, WEAPONS[engine.state.equippedWeapon].ranged ? 'Tembak selagi terbuka' : 'Dekati untuk serangan kritis', 'gold', 1.9)
     } else if (ev.type === 'rangedDeflect') {
       tmpPos.set(ev.x, ev.y + 0.9, ev.z)
-      hud.float(tmpPos, camera, `Tertangkis ${ev.damage}`)
+      hud.float(tmpPos, camera, ev.damage > 0 ? `Tertangkis ${ev.damage}` : 'Dipantulkan')
     } else if (ev.type === 'rangedShieldBreak') {
       cameraFx.addShake(0.3)
       cameraFx.addFovKick(-2.0)
@@ -349,6 +369,29 @@ function handleEvents(events: readonly CombatEvent[]) {
       arena.setRage(true)
       stage.setStorm(true)
       hud.toast('Fase kedua', `${ev.bossName} mengamuk`, 'blood', 2.4)
+    } else if (ev.type === 'riposte') {
+      hitStop(0.08)
+      slowMotion(0.35, 0.4)
+      cameraFx.addShake(0.3)
+      cameraFx.addFovKick(-2)
+      hud.toast('Pukulanmu ditangkis', 'Berguling sebelum ia membalas', 'blood', 1.5)
+    } else if (ev.type === 'blast') {
+      const near = 1 - Math.min(1, Math.hypot(ev.x - state.x, ev.z - state.z) / 11)
+      cameraFx.addShake((ev.kind === 'anchor' ? 0.42 : 0.24) * near)
+    } else if (ev.type === 'chainSnap') {
+      cameraFx.addShake(0.12, 'lateral')
+    } else if (ev.type === 'flood') {
+      cameraFx.addVerticalDip(0.2)
+      cameraFx.addFovKick(3)
+    } else if (ev.type === 'bossRise') {
+      hitStop(0.12)
+      slowMotion(0.8, 0.3)
+      cameraFx.addShake(0.4)
+      hero.reset()
+      motions.play('')
+      motor.cancelDodge()
+      scenes.rise()
+      hud.setScene('arrival')
     } else if (ev.type === 'cameraFx') {
       if (ev.fx.shake) cameraFx.addShake(ev.fx.shake, ev.fx.axisBias ?? 'radial')
       if (ev.fx.fovKick) cameraFx.addFovKick(ev.fx.fovKick)
@@ -539,7 +582,7 @@ function duelRunning(): boolean {
   return (
     !paused &&
     !inMainMenu &&
-    !scenes.holds &&
+    !scenes.locks &&
     !hud.isMapModalOpen() &&
     !hud.isWardrobeOpen() &&
     engine.state.status === 'fighting'
@@ -854,7 +897,7 @@ const input = bindCombatInput(canvas, {
   onSwapShoulder: () => rig.swap(),
   onToggleLockOn: toggleLockOn,
   onAttackPress: () => {
-    if (scenes.holds) scenes.skip()
+    if (scenes.locks) scenes.skip()
     else if (duelRunning()) hero.press('light')
   },
   onHeavyPress: () => {
@@ -985,7 +1028,7 @@ window.addEventListener('keydown', e => {
     equipWeapon(weaponByDigit[e.code])
     return
   }
-  if (scenes.holds) {
+  if (scenes.locks) {
     if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF' || e.code === 'KeyE') scenes.skip()
     return
   }
@@ -1237,7 +1280,7 @@ function stepDuel(rawDt: number) {
   const prevZ = state.z
   const wasGrounded = state.grounded
   // Below the sand it can be anywhere: the hero runs freely until it comes up again.
-  const hidden = boss.airLift < OUT_OF_REACH
+  const hidden = boss.airLift < OUT_OF_REACH || boss.veiled || (boss.attackKind === 'sky_plunge' && boss.airLift > 5)
   const target = rig.lockOn && bossAlive && !hidden ? boss : null
   const body = bossAlive && Math.abs(boss.airLift) < 0.8
     ? { x: boss.x, z: boss.z, radius: boss.config.radius * 0.8 + 0.45 }
@@ -1264,8 +1307,10 @@ function stepDuel(rawDt: number) {
     handleEvents(engine.step(simDt, state.x, state.y, state.z, moving, controls.sprint, state.dodging))
   }
 
+  if (!eclipsed && boss.state === 'rise' && boss.stateTimer <= RISE_TIME - CRACK) eclipse()
+
   bossLockTarget.x = boss.x
-  bossLockTarget.y = boss.y + world.size.middle
+  bossLockTarget.y = Math.min(boss.y, arenaHeight(boss.x, boss.z) + 3.6) + world.size.middle
   bossLockTarget.z = boss.z
   if (hidden && Math.hypot(boss.x - state.x, boss.z - state.z) < 6) {
     // Right under the hero it would whip the view around, so the eyes stay ahead.
@@ -1273,9 +1318,11 @@ function stepDuel(rawDt: number) {
     bossLockTarget.y = state.y + 0.6
     bossLockTarget.z = state.z - Math.cos(rig.yaw) * 6
   }
+  const king = boss.config.mind === 'king'
   const wideAttack =
     (boss.state === 'telegraph' || boss.state === 'execute') &&
-    (boss.attackKind === 'slam' ||
+    ((king && boss.attackKind !== 'king_combo' && boss.attackKind !== 'riposte') ||
+      boss.attackKind === 'slam' ||
       boss.attackKind === 'vortex' ||
       boss.attackKind === 'quake' ||
       boss.attackKind === 'divebomb' ||
@@ -1286,7 +1333,8 @@ function stepDuel(rawDt: number) {
       boss.attackKind === 'dragon_breath')
   const passing =
     (boss.state === 'execute' || boss.state === 'recover') &&
-    (boss.attackKind === 'lance_waltz' ||
+    (king ||
+      boss.attackKind === 'lance_waltz' ||
       boss.attackKind === 'coral_lances' ||
       boss.attackKind === 'tide_call' ||
       boss.attackKind === 'dragon_breath')
@@ -1337,7 +1385,7 @@ function stepDuel(rawDt: number) {
 
   arena.press(0, state.x, state.y, state.z, 0.95)
   arena.press(1, boss.x, boss.y, boss.z, boss.config.radius + 0.7)
-  if (scenes.holds) arena.see(rawDt)
+  if (scenes.locks) arena.see(rawDt)
   else {
     heroInSight.x = state.x
     heroInSight.z = state.z
@@ -1449,7 +1497,7 @@ function hear() {
     : status === 'defeat' ? 'fallen'
     : scenes.holds ? 'arrival' : 'duel'
   heard.map = mapIndex
-  heard.running = duelRunning() || scenes.holds
+  heard.running = duelRunning() || (scenes.locks && !paused)
   heard.weapon = equippedWeapon
   heard.charge = hero.state.phase === 'charge' ? Math.max(0.03, hero.state.charge) : 0
   heard.yaw = rig.yaw

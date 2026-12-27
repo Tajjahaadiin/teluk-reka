@@ -140,7 +140,7 @@ export function createCombatHud(actions: CombatHudActions) {
               <button type="button" class="tier-tab active" data-tier="all" role="tab" aria-selected="true">Semua <span class="tab-count">${BOSS_ROSTER.length}</span></button>
               <button type="button" class="tier-tab" data-tier="normal" role="tab" aria-selected="false">Normal <span class="tab-count">1–7</span></button>
               <button type="button" class="tier-tab" data-tier="rage" role="tab" aria-selected="false">Rage <span class="tab-count">8–14</span></button>
-              <button type="button" class="tier-tab" data-tier="abyss" role="tab" aria-selected="false">Palung <span class="tab-count">15–19</span></button>
+              <button type="button" class="tier-tab" data-tier="abyss" role="tab" aria-selected="false">Palung <span class="tab-count">15–20</span></button>
             </div>
           </div>
           <div class="map-head-actions">
@@ -773,7 +773,7 @@ export function createCombatHud(actions: CombatHudActions) {
       { id: 'all', label: 'Semua' },
       { id: 'normal', label: 'Normal, 1–7' },
       { id: 'rage', label: 'Rage, 8–14' },
-      { id: 'abyss', label: 'Palung, 15–19' },
+      { id: 'abyss', label: 'Palung, 15–20' },
     ]
     wardrobeSubfiltersEl.innerHTML = relicTabs.map(r =>
       `<button type="button" class="wardrobe-chip ${activeRelicFilter === r.id ? 'active' : ''}" data-wfilter="${r.id}">${r.label}</button>`,

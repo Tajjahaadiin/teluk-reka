@@ -106,9 +106,9 @@ export function createShots(noise: THREE.Texture): Shots {
   const shapes = getProjectileShapeGeometries()
   const uniforms = { uNoise: { value: noise }, uNow: { value: 0 } }
   const coreMaterial = new THREE.ShaderMaterial({ uniforms, vertexShader: CORE_VERTEX, fragmentShader: CORE_FRAGMENT, fog: false })
-  const cores = {} as Record<ProjectileShape, THREE.InstancedMesh>
+  const cores = {} as Record<Exclude<ProjectileShape, 'mine'>, THREE.InstancedMesh>
   const tint = new THREE.Color()
-  for (const shape of Object.keys(shapes) as ProjectileShape[]) {
+  for (const shape of Object.keys(shapes) as (keyof typeof cores)[]) {
     const mesh = new THREE.InstancedMesh(shapes[shape], coreMaterial, CAPACITY)
     mesh.setColorAt(0, tint)
     mesh.count = 0
@@ -173,8 +173,8 @@ export function createShots(noise: THREE.Texture): Shots {
       let count = 0
       frame++
       for (const p of projectiles) {
-        // Lightning and walls of water have a look of their own.
-        if (p.behavior === 'sky_bolt' || p.behavior === 'tide_ring' || count >= CAPACITY) continue
+        // Lightning, walls of water and iron have a look of their own.
+        if (p.behavior === 'sky_bolt' || p.behavior === 'tide_ring' || p.behavior === 'mine' || p.behavior === 'anchor' || p.shape === 'mine' || count >= CAPACITY) continue
         const i = count++
         const shape = p.shape ?? 'orb'
         const mesh = cores[shape]

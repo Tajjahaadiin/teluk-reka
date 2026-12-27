@@ -620,6 +620,14 @@ button.slot:hover::before,
   background: linear-gradient(180deg, #ff8a5c 0%, #cf3a22 26%, #9c1f14 64%, #6f120d 100%);
 }
 
+/* A second life is not made of blood. */
+.foe.risen .foe-bar .fill {
+  background: linear-gradient(180deg, #e6f0ff 0%, #8fb2ee 26%, #4d6fc4 64%, #2c4390 100%);
+}
+
+.foe.risen .foe-bar .lag { background: #ffe2ae; }
+.foe.risen .foe-state { color: #b9d2ff; }
+
 /* Lozenges at both ends and where the second phase begins. */
 .foe-bar::before,
 .foe-bar::after,

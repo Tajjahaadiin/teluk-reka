@@ -23,6 +23,7 @@ export type BossId =
   | 'lentorg'
   | 'kudorg'
   | 'nagorg'
+  | 'samorg'
 
 export type BossUniqueSkillId =
   | 'vortex'
@@ -41,7 +42,7 @@ export type BossUniqueSkillId =
   | 'abyssal_blink_slam'
   | AbyssSkillId
 
-/** Attacks of the five rulers of the deep: see `abyssSkills.ts`. */
+/** Attacks of the rulers of the deep: see `abyssSkills.ts`. */
 export type AbyssSkillId =
   | 'sand_ambush'
   | 'jaw_snap'
@@ -53,10 +54,24 @@ export type AbyssSkillId =
   | 'coral_lances'
   | 'tide_call'
   | 'dragon_breath'
+  | KingSkillId
 
-export type ProjectileShape = 'orb' | 'blade' | 'crystal' | 'bolt' | 'rock' | 'spear' | 'hex'
+/** Attacks of the first diver, the last of them: see `kingSkills.ts`. */
+export type KingSkillId =
+  | 'king_combo'
+  | 'trident_storm'
+  | 'lighthouse'
+  | 'depth_charges'
+  | 'anchor_chains'
+  | 'closing_sea'
+  | 'riposte'
+  | 'drowned_shades'
+  | 'sky_plunge'
+  | 'no_surface'
 
-export type ProjectileBehavior = 'standard' | 'prism_split_3' | 'hex_ring_burst' | 'delayed_crescent_bomb' | 'homing' | 'breath' | 'sky_bolt' | 'tide_ring'
+export type ProjectileShape = 'orb' | 'blade' | 'crystal' | 'bolt' | 'rock' | 'spear' | 'hex' | 'mine'
+
+export type ProjectileBehavior = 'standard' | 'prism_split_3' | 'hex_ring_burst' | 'delayed_crescent_bomb' | 'homing' | 'breath' | 'sky_bolt' | 'tide_ring' | 'mine' | 'anchor'
 
 export type TelegraphShape = 'circle' | 'donut_ring' | 'line_lane' | 'cross_x' | 'cone_sector' | 'hex_zone'
 
@@ -84,7 +99,7 @@ export interface MapArenaTheme {
 
 export type BossAttackKind = 'dash' | 'slam' | 'barrage' | BossUniqueSkillId
 
-export type BossAIState = 'intro' | 'chase' | 'telegraph' | 'execute' | 'recover' | 'staggered' | 'dead'
+export type BossAIState = 'intro' | 'chase' | 'telegraph' | 'execute' | 'recover' | 'staggered' | 'rise' | 'dead'
 
 export type RankGrade = 'S' | 'A' | 'B' | 'C'
 
@@ -108,6 +123,7 @@ export type RelicId =
   | 'lentorg_lamp'
   | 'kudorg_lance'
   | 'nagorg_pearl'
+  | 'samorg_heart'
 
 export type CosmeticSlot = 'head' | 'back' | 'emblem' | 'aura'
 
@@ -131,6 +147,7 @@ export type CosmeticId =
   | 'lentorg_lanterns'
   | 'kudorg_shell_shield'
   | 'nagorg_horns'
+  | 'samorg_crown'
 
 export interface CosmeticBuff {
   readonly moveSpeedPct?: number
@@ -176,6 +193,7 @@ export type WeaponSkinId =
   | 'skin_lentorg_sword'
   | 'skin_kudorg_blades'
   | 'skin_nagorg_sword'
+  | 'skin_samorg_spear'
 
 export interface WeaponSkinItem {
   readonly id: WeaponSkinId
@@ -215,7 +233,7 @@ export interface WeaponDef {
 }
 
 export interface BossConfig {
-  readonly mapIndex: number // 0..18
+  readonly mapIndex: number // 0..19
   readonly id: BossId
   readonly isRage?: boolean
   /** One of the rulers of the deep behind the last overlord. */
@@ -224,6 +242,10 @@ export interface BossConfig {
   readonly gait?: 'prowl' | 'drift' | 'duel'
   /** What it does when the hero keeps running away. */
   readonly pursuit?: BossAttackKind
+  /** It weighs up its next skill and links several of them: see `kingSkills.ts`. */
+  readonly mind?: 'king'
+  /** Beaten once, it rises again under this name with a full bar. */
+  readonly secondLife?: { readonly maxHp: number; readonly name: string; readonly title: string; readonly lore: string }
   readonly name: string
   readonly title: string
   readonly lore: string
@@ -295,6 +317,23 @@ export interface BossState {
   rangedShield: boolean
   hitFlash: number
   enrageFlash: number
+  /** It has fallen once and stands again. */
+  risen: boolean
+  /** 1 calm, 2 raging, 3 risen: as it was when the running attack began. */
+  fury: 1 | 2 | 3
+  /** Whoever strikes it now is answered. */
+  stance: boolean
+  /** Out of sight and out of reach, although it stands on the ground. */
+  veiled: boolean
+  /** Places the running skill has chosen, and which of its variants it is. */
+  marks: { x: number; z: number; yaw: number }[]
+  pattern: number
+  /** Attacks in a row without a pause, the one that follows, and the last few. */
+  chain: number
+  next: BossAttackKind | null
+  recent: BossAttackKind[]
+  /** Blows of the running attack that were parried. */
+  parried: number
 }
 
 export interface Projectile {
@@ -315,6 +354,8 @@ export interface Projectile {
   spinSpeed?: number
   behavior?: ProjectileBehavior
   detonateAt?: number
+  /** Metres a second at which a ring of water grows, or closes in when below zero. */
+  speed?: number
   /** It has already struck and only plays out. */
   spent?: boolean
 }
@@ -353,6 +394,12 @@ export type CombatEvent =
   | { type: 'beamSweep'; x: number; y: number; z: number; angle: number; length: number; color: number; active: boolean }
   | { type: 'skyBolt'; x: number; y: number; z: number; radius: number; color: number }
   | { type: 'spikes'; x: number; y: number; z: number; angle: number; length: number; color: number }
+  | { type: 'blast'; kind: 'mine' | 'anchor'; x: number; y: number; z: number; radius: number; color: number }
+  | { type: 'chainSnap'; x: number; z: number; toX: number; toZ: number; color: number }
+  | { type: 'bubble'; x: number; z: number; radius: number; duration: number }
+  | { type: 'flood'; x: number; z: number; color: number }
+  | { type: 'riposte'; x: number; y: number; z: number }
+  | { type: 'bossRise'; x: number; y: number; z: number; bossName: string; duration: number; color: number }
   | { type: 'revive'; x: number; y: number; z: number }
   | { type: 'heal'; x: number; y: number; z: number; amount: number }
   | { type: 'enrage'; x: number; y: number; z: number; bossName: string; color: number }

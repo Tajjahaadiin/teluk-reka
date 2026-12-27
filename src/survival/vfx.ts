@@ -21,7 +21,9 @@ import { createRibbon } from './effects/ribbon.ts'
 import { createShield } from './effects/shield.ts'
 import { createShots } from './effects/shots.ts'
 import { createStrikes } from './effects/strikes.ts'
+import { createSunkenEffects } from './effects/sunken.ts'
 import { createWarnings } from './effects/warnings.ts'
+import { CRACK as RISE_CRACK, PLUNGE_LOCK } from './kingSkills.ts'
 import type { Mood } from './stage/moods.ts'
 import type { Stage } from './stage/stage.ts'
 import { SPIN_SKILL, WEAPONS, type BossState, type CombatEvent, type Projectile } from './types.ts'
@@ -56,14 +58,15 @@ const FLAVOURS: Record<string, Flavour> = {
   lentorg: { main: 0xffb04a, second: 0xffe6a8, bits: SPARK },
   kudorg: { main: 0xff7a5c, second: 0xffd2b4, bits: CHIP },
   nagorg: { main: 0x35e0c0, second: 0xc4fff2, bits: DROP },
+  samorg: { main: 0x8fb8ff, second: 0xffdca0, bits: DROP },
 }
 
 /** Attacks in which the boss itself is the projectile. */
 const CHARGES = new Set<string>([
-  'dash', 'blitz', 'shell_spin', 'divebomb', 'thunder_iaijutsu', 'reactor_ricochet', 'crescent_strafe', 'abyssal_blink_slam', 'jaw_snap', 'lance_waltz',
+  'dash', 'blitz', 'shell_spin', 'divebomb', 'thunder_iaijutsu', 'reactor_ricochet', 'crescent_strafe', 'abyssal_blink_slam', 'jaw_snap', 'lance_waltz', 'king_combo', 'riposte', 'sky_plunge',
 ])
-const TREMORS = new Set<string>(['quake', 'cataclysm', 'magma_fissure', 'slam', 'coral_lances', 'maw_devour'])
-const WHIRLS = new Set<string>(['vortex', 'maelstrom_orbit', 'nova', 'prism_laser_sweep', 'barrage', 'storm_rain', 'sting_ring', 'lure_swarm', 'tide_call'])
+const TREMORS = new Set<string>(['quake', 'cataclysm', 'magma_fissure', 'slam', 'coral_lances', 'maw_devour', 'anchor_chains', 'depth_charges'])
+const WHIRLS = new Set<string>(['vortex', 'maelstrom_orbit', 'nova', 'prism_laser_sweep', 'barrage', 'storm_rain', 'sting_ring', 'lure_swarm', 'tide_call', 'closing_sea', 'no_surface', 'lighthouse'])
 /** How each weapon of the deep cuts, told by the colour of its slash. */
 const CUTS: Record<number, 'blades' | 'sword' | 'hammer'> = {
   [WEAPONS.tide_blades.slashColor]: 'blades',
@@ -110,6 +113,7 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
   const ribbon = createRibbon()
   const twin = createRibbon()
   const abyss = createAbyssEffects()
+  const sunken = createSunkenEffects()
   const shield = createShield(textures.noise)
   const ward = createShield(textures.noise, { color: 0x7fb8ff, power: 0.85 })
   const beam = createBeam(textures.noise)
@@ -117,12 +121,13 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
   ribbon.setNoise(textures.noise)
   twin.setNoise(textures.noise)
   abyss.setNoise(textures.noise)
-  root.add(marks.mesh, warnings.mesh, strikes.root, ribbon.mesh, twin.mesh, shield.mesh, ward.mesh, beam.root, shots.root, abyss.root, particles.mesh)
+  sunken.setNoise(textures.noise)
+  root.add(marks.mesh, warnings.mesh, strikes.root, ribbon.mesh, twin.mesh, shield.mesh, ward.mesh, beam.root, shots.root, abyss.root, sunken.root, particles.mesh)
 
   const { burst } = particles
   const hero = new THREE.Vector3(0, 0, 12)
   const eye = new THREE.Vector3(0, 3, 18)
-  const boss = { x: 0, y: 1, z: -10, radius: 1.6, lift: 0, state: 'intro' as BossState['state'], known: false, sweeps: false }
+  const boss = { x: 0, y: 1, z: -10, radius: 1.6, lift: 0, state: 'intro' as BossState['state'], known: false, sweeps: false, king: false, veiled: false }
   const body = { middle: 1.2, top: 2.2 }
   const weapon = { color: TEAL, tipX: 0, tipY: 1, tipZ: 11, dirX: 0, dirY: 0, dirZ: -1 }
   const light = new THREE.Color()
@@ -513,7 +518,12 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
           break
         }
         impact(event.x, event.y, event.z, event.radius, event.color, 1)
-        if (boss.sweeps) {
+        if (boss.king && event.radius > 4) {
+          // The trident drawn once around him.
+          for (const [height, power, roll] of [[1.3, 1.5, 0.06], [0.7, 0.7, -0.08]] as const) {
+            strikes.add('ring', { x: boss.x, y: boss.y + height, z: boss.z, color: event.color, life: 0.46, from: event.radius * 0.55, to: event.radius * 1.02, stretch: 1.6, power, roll })
+          }
+        } else if (boss.sweeps) {
           // The lance cuts the air in front of the knight.
           const yaw = Math.atan2(event.x - boss.x, event.z - boss.z)
           strikes.add('crescent', { x: boss.x, y: boss.y + 0.2, z: boss.z, color: event.color, life: 0.34, from: 3.4, to: 5.3, yaw, roll: 0.12, power: 1.3 })
@@ -547,6 +557,93 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
         dust(x, z, 7, 0.4, 4.5, 0.55)
         chips(x, z, 6, 0.3, 5.5)
         flash(color, x, floor + 2.2, z, 46, 0.24, 15)
+        break
+      }
+      case 'blast': {
+        const { x, z, radius, color } = event
+        const floor = arenaHeight(x, z)
+        if (event.kind === 'anchor') {
+          rupture(x, z, radius * 0.95, color, 0.8)
+          strikes.add('dome', { x, y: floor + 0.2, z, color, life: 0.36, from: 0.6, to: radius * 1.3, power: 0.7 })
+          chips(x, z, 14, 0.4, 9, 0.12)
+          sparks(x, floor + 0.4, z, 26, 0xffc48a, 13, { x: 0, y: 1, z: 0, cone: 1.2 })
+          flash(color, x, floor + 1.6, z, 26, 0.26, 12)
+          break
+        }
+        // A mine throws up a column of water and fire.
+        strikes.add('dome', { x, y: floor + 0.4, z, color: 0xffb070, life: 0.34, from: 0.4, to: radius * 1.05, power: 1.1 })
+        strikes.add('pillar', { x, y: floor, z, color, life: 0.42, from: 0.7, to: 1.5, stretch: 4.5, power: 0.7 })
+        marks.add(SCORCH, x, floor, z, radius * 0.7, 0xff9a5a, 4, 1.1)
+        marks.add(WAVE, x, floor, z, radius * 1.2, color, 0.4, 1.1)
+        star(x, floor + 0.7, z, 2.2, 0xffe2b8, 0.17, 2.6)
+        sparks(x, floor + 0.5, z, 30, 0xffb070, 14)
+        burst({ kind: DROP, count: 24, x, y: floor + 0.4, z, spread: 0.4, flat: true, dirY: 1, cone: 0.6, speed: [4, 12], gravity: 13, life: [0.6, 1.3], size: [0.03, 0.08], color: 0xdcecff, color2: color, power: 1.2 })
+        dust(x, z, 10, 0.5, 5.5, 0.8)
+        chips(x, z, 8, 0.3, 7)
+        flash(0xffb070, x, floor + 1.4, z, 34, 0.24, 11)
+        break
+      }
+      case 'chainSnap': {
+        const { x, z, toX, toZ, color } = event
+        const length = Math.hypot(toX - x, toZ - z)
+        const turn = Math.atan2(toX - x, toZ - z)
+        sunken.chain(x, z, toX, toZ)
+        for (let d = 0.5; d < length; d += 1.1) {
+          const px = x + Math.sin(turn) * d
+          const pz = z + Math.cos(turn) * d
+          const floor = arenaHeight(px, pz)
+          dust(px, pz, 2, 0.3, 3, 0.55)
+          chips(px, pz, 3, 0.2, 5.5)
+          sparks(px, floor + 0.5, pz, 4, color, 9, { x: 0, y: 1, z: 0, cone: 1.1 })
+        }
+        const mid = { x: (x + toX) / 2, z: (z + toZ) / 2 }
+        marks.add(GASH, mid.x, arenaHeight(mid.x, mid.z), mid.z, length * 0.5, color, 2.2, 1.1, turn)
+        flash(color, mid.x, 1.4, mid.z, 20, 0.24, 11)
+        break
+      }
+      case 'bubble': {
+        const { x, z, radius, duration } = event
+        const floor = arenaHeight(x, z)
+        sunken.bubble(x, z, radius, duration)
+        marks.add(SEAL, x, floor, z, radius * 0.92, GOLD, duration, 1)
+        marks.add(LIGHT, x, floor, z, radius * 1.5, GOLD, duration, 0.8)
+        strikes.add('pillar', { x, y: floor, z, color: GOLD, life: Math.min(1.6, duration), from: 0.5, to: 0.9, stretch: 11, power: 0.6 })
+        burst({ kind: GLOW, count: 26, x, y: floor + 0.1, z, spread: radius * 0.8, flat: true, speed: [0, 0.3], lift: [0.6, 2.2], life: [0.8, duration], size: [0.03, 0.07], color: GOLD_HOT, color2: 0xd6fff4, power: 2, stagger: 0.8 })
+        break
+      }
+      case 'flood': {
+        sunken.flood()
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * Math.PI * 2
+          const far = 3 + Math.random() * 15
+          const x = Math.sin(a) * far
+          const z = Math.cos(a) * far
+          burst({ kind: DROP, count: 6, x, y: arenaHeight(x, z) + 1.2, z, spread: 0.8, flat: true, dirY: 1, cone: 0.7, speed: [3, 9], gravity: 12, life: [0.5, 1.2], size: [0.03, 0.08], color: 0xdcecff, color2: event.color, power: 1.2 })
+          burst({ kind: DUST, count: 2, x, y: arenaHeight(x, z) + 1.2, z, spread: 1, flat: true, speed: [1, 4], lift: [1, 3], drag: 2, life: [0.6, 1.3], size: [0.8, 1.8], color: 0xc8dcf0 })
+        }
+        strikes.add('dome', { x: event.x, y: 1, z: event.z, color: event.color, life: 0.7, from: 2, to: 21, power: 0.8 })
+        flash(event.color, hero.x, 5, hero.z, 90, 0.5, 30)
+        fx.aberration = 1
+        break
+      }
+      case 'riposte': {
+        const { x, y, z } = event
+        star(x, y, z, 2.4, GOLD_HOT, 0.26, 2.8)
+        halo(x, y, z, 1.8, GOLD, 0.34, 1.5)
+        sparks(x, y, z, 46, GOLD, 18, { x: hero.x - boss.x, y: 1, z: hero.z - boss.z, cone: 1.2 }, 0.028, 0.6)
+        marks.add(WAVE, boss.x, arenaHeight(boss.x, boss.z), boss.z, 4, GOLD, 0.4, 1.2)
+        ward.strike()
+        flash(GOLD, x, y + 0.4, z, 40, 0.3, 13)
+        fx.aberration = Math.max(fx.aberration, 0.7)
+        break
+      }
+      case 'bossRise': {
+        const { x, z } = event
+        riseTime = 0
+        riseSpan = event.duration
+        marks.add(CRACK, x, arenaHeight(x, z), z, 4, event.color, 6, 1.2)
+        dust(x, z, 22, 1, 5, 0.9, 1.6)
+        chips(x, z, 16, 0.8, 5)
         break
       }
       case 'spikes': {
@@ -666,6 +763,7 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
         break
       case 'beamSweep': {
         beam.set(event.active, event.x, event.y, event.z, event.angle, event.length, event.color)
+        if (boss.king) sunken.fan(event.x, boss.y + 2.95, event.z, event.angle, event.length, event.color)
         if (!event.active) break
         for (const side of [1, -1]) {
           const reach = event.length * (0.35 + Math.random() * 0.6) * side
@@ -818,6 +916,9 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
   let elapsed = 0
   let glinted = false
   let deathTime = 0
+  /** Seconds since a boss with a second life has fallen; below zero when none has. */
+  let riseTime = -1
+  let riseSpan = 0
   let chargeFull = false
   let chargeOwed = 0
   let restLight = 0
@@ -842,7 +943,7 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
     const basic = attackKind === 'dash' || attackKind === 'slam' || attackKind === 'barrage'
     const color = basic ? flavour.main : config.uniqueSkill.color
 
-    if (boss.known && moved > 3.2 && next.state !== 'intro' && next.state !== 'dead') {
+    if (boss.known && moved > 3.2 && next.airLift < 3 && !next.veiled && next.state !== 'intro' && next.state !== 'dead') {
       // It vanished here and stands there now.
       for (const p of [boss, next]) {
         burst({ kind: WISP, count: 20, x: p.x, y: mid, z: p.z, spread: r, speed: [0.5, 3], lift: [0.3, 2.4], life: [0.35, 0.9], size: [0.5, 1.2], color, power: 0.9, drag: 2 })
@@ -880,7 +981,21 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
       glinted = false
     }
 
-    if (next.state === 'execute') {
+    if (boss.known && next.veiled !== boss.veiled) {
+      // He turns to water and is gone, or comes out of it high above.
+      burst({ kind: DROP, count: 60, x: next.x, y: mid, z: next.z, spread: r, speed: [2, 7], lift: [1, 5], gravity: 11, life: [0.5, 1.2], size: [0.03, 0.09], color: 0xdcecff, color2: color, power: 1.4 })
+      burst({ kind: WISP, count: 26, x: next.x, y: mid, z: next.z, spread: r, speed: [0.5, 3], lift: [0.5, 3], life: [0.4, 1.1], size: [0.6, 1.5], color, power: 0.8, drag: 2 })
+      if (next.airLift < 2) marks.add(WAVE, next.x, floor, next.z, 4, color, 0.6, 1.1)
+    }
+    if (next.state === 'rise') rise(dt, next, floor, mid)
+    else riseTime = -1
+
+    if (attackKind === 'sky_plunge' && next.state === 'execute' && next.airLift > 5) {
+      // His shadow hunts the hero until he lets himself fall.
+      warnings.hold({ shape: 'circle', x: next.x, y: floor + 0.05, z: next.z, turn: 0, size: 2.6, color: config.uniqueSkill.color }, 0.35 * PLUNGE_LOCK)
+    }
+
+    if (next.state === 'execute' && !next.veiled) {
       if (CHARGES.has(attackKind) && moved < 3.2) {
         // Counted per metre, so the trail is as dense at any speed.
         const count = due('trail', moved * 5)
@@ -960,7 +1075,7 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
       chips(next.x, next.z, 10, r * 0.7, 5)
     }
 
-    ward.set(next.rangedShield && next.state !== 'dead', false, next.x, mid - 0.92, next.z, hero.x - next.x, hero.z - next.z, Math.max(r, body.middle) * 1.15)
+    ward.set((next.rangedShield || next.stance) && next.state !== 'dead', false, next.x, mid - 0.92, next.z, hero.x - next.x, hero.z - next.z, Math.max(r, body.middle) * 1.15)
 
     boss.x = next.x
     boss.y = next.y
@@ -969,7 +1084,9 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
     boss.lift = next.airLift
     boss.state = next.state
     boss.known = true
-    boss.sweeps = attackKind === 'lance_waltz'
+    boss.sweeps = attackKind === 'lance_waltz' || attackKind === 'king_combo'
+    boss.king = config.mind === 'king'
+    boss.veiled = next.veiled
 
     if (next.airLift < OUT_OF_REACH && next.state !== 'dead') {
       // Something swims under the sand: a furrow, flying grains and a fin.
@@ -1009,6 +1126,49 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
     }
   }
 
+  /** Light gathers in a beaten king until his helmet breaks. */
+  function rise(dt: number, next: BossState, floor: number, mid: number) {
+    const color = next.config.accentColor
+    const before = riseTime
+    riseTime = riseSpan - next.stateTimer
+    const { x, z } = next
+    if (riseTime < RISE_CRACK) {
+      const share = Math.max(0, riseTime / RISE_CRACK)
+      const count = due('gather', dt * (24 + 110 * share))
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2
+        const far = 3 + Math.random() * 6
+        const life = 0.4 + Math.random() * 0.4
+        const high = Math.random() * 2.4
+        burst({ kind: i % 3 === 0 ? WISP : GLOW, count: 1, x: x + Math.cos(a) * far, y: floor + high, z: z + Math.sin(a) * far, dirX: -Math.cos(a), dirY: (mid - floor - high) / far, dirZ: -Math.sin(a), cone: 0, speed: far / life * 0.9, life, size: i % 3 === 0 ? [0.2, 0.45] : [0.03, 0.08], color, color2: GOLD_HOT, power: i % 3 === 0 ? 0.25 : 2.4 })
+      }
+      return
+    }
+    if (before < RISE_CRACK) {
+      strikes.add('pillar', { x, y: floor, z, color, life: 2.3, from: 1.4, to: 4.6, stretch: 22, power: 1.4 })
+      strikes.add('pillar', { x, y: floor, z, color: GOLD, life: 1.7, from: 0.6, to: 2, stretch: 22, power: 0.9 })
+      strikes.add('dome', { x, y: mid, z, color, life: 1, from: 1, to: 15, power: 1.3 })
+      rupture(x, z, 3.4, color, 1)
+      for (const radius of [9, 15, 21]) marks.add(WAVE, x, floor, z, radius, color, 0.7 + radius * 0.035, 1.4)
+      marks.add(SEAL, x, floor, z, 4.4, GOLD, 4, 1.3)
+      sparks(x, mid + 0.6, z, 110, color, 24, { x: 0, y: 1, z: 0, cone: 1.5 }, 0.036, 1)
+      burst({ kind: CHIP, count: 40, x, y: mid + 1, z, spread: 0.4, speed: [4, 12], lift: [1, 6], gravity: 13, life: [0.9, 1.8], size: [0.05, 0.13], color: 0x8a5034, color2: 0x3c6a64 })
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.4
+        abyss.strike(x + Math.sin(a) * 7, arenaHeight(x + Math.sin(a) * 7, z + Math.cos(a) * 7), z + Math.cos(a) * 7, color)
+      }
+      flash(color, x, mid + 1.6, z, 190, 1.6, 34)
+      fx.aberration = 1
+    }
+    // The sea climbs up him in threads.
+    const count = due('trail', dt * 70)
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2
+      const far = 0.8 + Math.random() * 2.4
+      burst({ kind: i % 2 ? DROP : WISP, count: 1, x: x + Math.cos(a) * far, y: floor + 0.2, z: z + Math.sin(a) * far, dirX: -Math.sin(a) * 0.5, dirY: 1.4, dirZ: Math.cos(a) * 0.5, cone: 0.15, speed: [3, 8], life: [0.5, 1.1], size: i % 2 ? [0.03, 0.08] : [0.3, 0.8], color, color2: GOLD_HOT, power: i % 2 ? 1.8 : 0.6 })
+    }
+  }
+
   function advance(step: number, camera: THREE.Vector3) {
     particles.update(step)
     marks.update(step)
@@ -1017,6 +1177,7 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
     ribbon.update(step)
     twin.update(step)
     abyss.update(step)
+    sunken.update(step)
     shield.update(step)
     ward.update(step)
     beam.update(step)
@@ -1030,6 +1191,9 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
     ribbon.clear()
     twin.clear()
     abyss.clear()
+    sunken.clear()
+    sunken.sync([], elapsed)
+    riseTime = -1
     shield.clear()
     ward.clear()
     beam.clear()
@@ -1136,6 +1300,7 @@ export function createCombatVfx(stage: Pick<Stage, 'textures' | 'fx' | 'flash'>)
     shots(projectiles, time) {
       shots.sync(projectiles, time)
       abyss.tides(projectiles, time)
+      sunken.sync(projectiles, time)
       for (const p of projectiles) {
         if (p.behavior === 'tide_ring') {
           // Spray blows off the crest wherever the hero can see it.

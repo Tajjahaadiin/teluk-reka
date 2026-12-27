@@ -1,9 +1,9 @@
 import type { Mixer, Part } from './mixer.ts'
-import { arrivalPiece, calmPiece, duelPiece, fallenPiece, felledPiece, type Piece } from './score.ts'
+import { arrivalPiece, calmPiece, duelPiece, fallenPiece, felledPiece, hushPiece, type Piece } from './score.ts'
 
 /** Follows the story of a duel and has the right piece played, always on the beat. */
 
-export type Mood = 'title' | 'arrival' | 'duel' | 'felled' | 'fallen'
+export type Mood = 'title' | 'arrival' | 'duel' | 'hush' | 'felled' | 'fallen'
 
 /** Notes are handed to the audio thread this many seconds early, so a slow frame is not heard. */
 const AHEAD = 0.22
@@ -24,7 +24,11 @@ function changeTo(mood: Mood, map: number, phase: 1 | 2, from: Mood | null, wasP
       return { piece: calmPiece(null), fade: 1.6, wait: from ? 0.9 : 0.25 }
     case 'arrival':
       return { piece: arrivalPiece(map), fade: 0.9, wait: 0.05 }
+    case 'hush':
+      return { piece: hushPiece(map), fade: 0.25, wait: 0.2 }
     case 'duel':
+      // The second life breaks out of the silence.
+      if (from === 'hush') return { piece: duelPiece(map, phase), fade: 0.15, wait: 0.42 }
       // The second phase starts out of the silence after the roar.
       if (from === 'duel' && phase === 2 && wasPhase === 1) return { piece: duelPiece(map, 2), fade: 0.6, wait: 1.55 }
       return { piece: duelPiece(map, phase), fade: from === 'arrival' ? 0.7 : 0.4, wait: from === 'arrival' ? 0.03 : 0.5 }

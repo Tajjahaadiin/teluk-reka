@@ -675,6 +675,64 @@ export const RECIPES = {
       drops(out, random, 0.3, 2.2, 0.6, 90)
     },
   },
+  /** A trident that was made for whales meets stone. */
+  blastKing: {
+    for: 2.4, level: -12.5, echo: 0.42, takes: 3,
+    make(out, random) {
+      crack(out, random, 0, 1.9, 0.014, 1500)
+      thump(out, { from: 112, to: 30, bend: 0.08, fall: 1, gain: 2.5, drive: 3.2 })
+      ring(out, random, { gain: 0.15, modes: modes(BELL, about(random, 392, 0.04), 1.9, 0.6), beat: 0.005, bloom: 0.012 })
+      air(out, random, { at: 0.03, for: 1.5, gain: 1.1, shape: dying(4.6, 0.05), pitch: arch(700, 1500, 240, 0.1), q: 0.5, flutter: 0.6 })
+      drops(out, random, 0.12, 1.6, 0.5, 60)
+      debris(out, random, 0.05, 1, 0.5)
+    },
+  },
+  /** Three metres of iron out of the sky. */
+  anchor: {
+    for: 2.3, level: -12, echo: 0.38, takes: 3,
+    make(out, random) {
+      crack(out, random, 0, 2, 0.016, 900)
+      thump(out, { from: 132, to: 31, bend: 0.07, fall: 0.9, gain: 2.7, drive: 3.4 })
+      ring(out, random, { gain: 0.24, modes: modes(PLATE, about(random, 196, 0.05), 1.7, 0.55), beat: 0.006 })
+      crumbs(out, random, { at: 0.03, for: 1.1, gain: 0.7, rate: glide(130, 14), hz: [500, 2600], fall: [0.02, 0.09], dry: 0.25 })
+      debris(out, random, 0.04, 1.3, 0.8)
+    },
+  },
+  /** Chains are torn out of the sand and pulled tight, all at once. */
+  chain: {
+    for: 1.7, level: -13, echo: 0.36, takes: 2,
+    make(out, random) {
+      for (let n = 0; n < 11; n += 1) {
+        ring(out, random, { at: n * 0.011 + between(random, 0, 0.006), gain: 0.12 * (0.5 + n * 0.06), modes: modes(PLATE, between(random, 700, 1500), 0.16, 0.5), beat: 0.012 })
+      }
+      crack(out, random, 0.12, 2.2, 0.014, 1900)
+      zap(out, { at: 0.12, for: 0.7, gain: 0.34, shape: dying(5), pitch: glide(210, 118, 0.6), ratio: 2.76, bend: 2.2 })
+      thump(out, { at: 0.12, from: 170, to: 46, bend: 0.04, fall: 0.5, gain: 2.1, drive: 3 })
+      air(out, random, { at: 0.12, for: 0.8, gain: 0.8, shape: dying(5, 0.04), pitch: glide(2600, 700), q: 0.6, flutter: 0.6 })
+      crumbs(out, random, { at: 0.2, for: 1.2, gain: 0.4, rate: glide(90, 12), hz: [900, 3600], fall: [0.01, 0.05], dry: 0.3 })
+    },
+  },
+  /** An old mine goes off in shallow water. */
+  mine: {
+    for: 1.8, level: -13, echo: 0.36, takes: 4,
+    make(out, random) {
+      crack(out, random, 0, 1.6, 0.012, 1300)
+      thump(out, { from: about(random, 138, 0.1), to: 34, bend: 0.06, fall: 0.75, gain: 2.5, drive: 3.4 })
+      air(out, random, { for: 0.7, gain: 1.3, shape: dying(5.5, 0.02), pitch: glide(1700, 240), q: 0.5, flutter: 0.5 })
+      air(out, random, { at: 0.08, for: 1.5, gain: 0.5, shape: dying(3.8, 0.12), pitch: glide(4800, 2000), q: 0.6, flutter: 0.75 })
+      drops(out, random, 0.16, 1.3, 0.5, 70)
+    },
+  },
+  /** A breath of air opens under the sea: the one good sound in all this. */
+  breather: {
+    for: 1.6, level: -16, echo: 0.46, takes: 2,
+    make(out, random) {
+      air(out, random, { for: 0.9, gain: 0.8, shape: bell(0.3), pitch: arch(500, 1900, 1300, 0.4), q: 0.8, flutter: 0.4 })
+      ring(out, random, { at: 0.12, gain: 0.3, modes: modes(GLASS, about(random, 784, 0.01), 1.2, 0.7), beat: 0.004, bloom: 0.02 })
+      ring(out, random, { at: 0.22, gain: 0.22, modes: modes(GLASS, about(random, 1175, 0.01), 1, 0.7), beat: 0.004, bloom: 0.02 })
+      drops(out, random, 0.05, 1.1, 0.5, 38)
+    },
+  },
   /** Jaws of steel fall shut. */
   bite: {
     for: 1, level: -13.5, echo: 0.3, takes: 3,

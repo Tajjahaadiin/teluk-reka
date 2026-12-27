@@ -28,6 +28,7 @@ export const COSMETIC_CATALOG: readonly CosmeticItem[] = [
   { id: 'lentorg_lanterns', mapIndex: 16, slot: 'aura', name: 'Lentera Kapal Karam', tier: 'abyss', colorHex: '#ffb04a', buffLabel: '+24 Max HP', buff: { maxHpBonus: 24 } },
   { id: 'kudorg_shell_shield', mapIndex: 17, slot: 'back', name: 'Perisai Kerang Ksatria', tier: 'abyss', colorHex: '#ff7a5c', buffLabel: '+9% Stagger · +5% STM', buff: { staggerPct: 0.09, staminaRegenPct: 0.05 } },
   { id: 'nagorg_horns', mapIndex: 18, slot: 'head', name: 'Tanduk Naga Samudra', tier: 'abyss', colorHex: '#35e0c0', buffLabel: '+8% Melee · +5% Speed', buff: { meleeDmgPct: 0.08, moveSpeedPct: 0.05 } },
+  { id: 'samorg_crown', mapIndex: 19, slot: 'head', name: 'Mahkota Penyelam Pertama', tier: 'abyss', colorHex: '#9fc4ff', buffLabel: '+10% Melee · +20 HP', buff: { meleeDmgPct: 0.1, maxHpBonus: 20 } },
 ]
 
 export const WEAPON_SKIN_CATALOG: readonly WeaponSkinItem[] = [
@@ -50,6 +51,7 @@ export const WEAPON_SKIN_CATALOG: readonly WeaponSkinItem[] = [
   { id: 'skin_lentorg_sword', mapIndex: 16, weapon: 'abyss_sword', name: 'Pedang Lunas Karam', tier: 'abyss', primaryColor: 0x4d3526, accentColor: 0xffb04a, trimColor: 0xc08a3e, colorHex: '#ffb04a', desc: 'Bilah dari lunas kapal, dengan lentera nakhoda di gagangnya.' },
   { id: 'skin_kudorg_blades', mapIndex: 17, weapon: 'tide_blades', name: 'Sabit Karang Merah', tier: 'abyss', primaryColor: 0xb8402f, accentColor: 0xff8f6b, trimColor: 0xf6e3c4, colorHex: '#ff7a5c', desc: 'Dua cabang karang yang diasah sampai setipis kerang.' },
   { id: 'skin_nagorg_sword', mapIndex: 18, weapon: 'abyss_sword', name: 'Pedang Taring Naga', tier: 'abyss', primaryColor: 0x123b3e, accentColor: 0x4df0d8, trimColor: 0xe0a53f, colorHex: '#35e0c0', desc: 'Taring Nagorg sepanjang badan, bergagang sisik emas.' },
+  { id: 'skin_samorg_spear', mapIndex: 19, weapon: 'pulse_spear', name: 'Trisula Samorg', tier: 'abyss', primaryColor: 0x24303c, accentColor: 0x9fc4ff, trimColor: 0xc9a25a, colorHex: '#9fc4ff', desc: 'Trisula yang tidak pernah dilepas penyelam pertama, bahkan setelah ia tenggelam.' },
 ]
 
 const COSMETIC_BY_ID = new Map<CosmeticId, CosmeticItem>(COSMETIC_CATALOG.map(c => [c.id, c]))

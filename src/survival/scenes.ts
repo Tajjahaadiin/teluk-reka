@@ -7,7 +7,7 @@ import { arenaHeight, clampToArena } from './arena.ts'
  * alone. Scenes run on real time, so slow motion does not stretch them.
  */
 
-export type SceneName = 'duel' | 'arrival' | 'felled' | 'fallen'
+export type SceneName = 'duel' | 'arrival' | 'rising' | 'felled' | 'fallen'
 
 export interface Cast {
   readonly hero: { readonly x: number; readonly y: number; readonly z: number; readonly heading: number }
@@ -36,6 +36,9 @@ const ROAR_AT = 1.05
 const ARRIVAL_HOLD = 2.5
 const ARRIVAL_FLIGHT = 1.35
 const SKIPPED_FLIGHT = 0.55
+/** A second life is watched for so long; the rules of the duel go on meanwhile. */
+const RISING_HOLD = 3.3
+const RISING_FLIGHT = 1.05
 const WORDS_AT = { felled: 1.5, fallen: 1.05 } as const
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value))
@@ -85,6 +88,19 @@ export function createScenes(fades: SceneFades, cues: SceneCues) {
     eye.y = arenaHeight(eye.x, eye.z) + mix(0.34, 0.62 + size.top * 0.12, rise)
     look.set(boss.x, boss.y + mix(size.middle * 0.42, size.middle * 1.1, rise), boss.z)
     return 37
+  }
+
+  /** From the bowed helmet up to the whole figure, which grows out of the picture. */
+  function risingView(cast: Cast, at: number) {
+    const { boss, hero, size } = cast
+    const front = Math.atan2(hero.x - boss.x, hero.z - boss.z)
+    const up = ease((at - 1.3) / 1.7)
+    const turn = front + side * mix(0.62, 0.86, ease(at / 3.4))
+    const distance = mix(1.5 + size.top * 0.62, 2.2 + size.top * 1.75, up)
+    eye.set(boss.x + Math.sin(turn) * distance, 0, boss.z + Math.cos(turn) * distance)
+    ;[eye.x, eye.z] = clampToArena(eye.x, eye.z, -0.4)
+    eye.y = arenaHeight(eye.x, eye.z) + mix(0.95, 0.5, up)
+    look.set(boss.x, boss.y + mix(size.middle * 0.85, size.middle * 0.72, up), boss.z)
   }
 
   /** Hero and dissolving boss together, seen from the side. */
@@ -142,11 +158,21 @@ export function createScenes(fades: SceneFades, cues: SceneCues) {
     get holds(): boolean {
       return name === 'arrival'
     },
+    /** Nobody steers while the boss is introduced or stands up again. */
+    get locks(): boolean {
+      return name === 'arrival' || name === 'rising'
+    },
     /** Introduces the boss. */
     arrive() {
       start('arrival')
       flight = ARRIVAL_FLIGHT
       holdUntil = ARRIVAL_HOLD
+    },
+    /** A beaten boss stands up again. */
+    rise() {
+      start('rising')
+      flight = RISING_FLIGHT
+      holdUntil = RISING_HOLD
     },
     felled: () => start('felled'),
     fallen: () => start('fallen'),
@@ -154,7 +180,7 @@ export function createScenes(fades: SceneFades, cues: SceneCues) {
     cut: () => start('duel'),
     /** Leaves the introduction early, with a shorter flight. */
     skip() {
-      if (name !== 'arrival' || time < 0.25 || time >= holdUntil) return
+      if ((name !== 'arrival' && name !== 'rising') || time < 0.25 || time >= holdUntil) return
       holdUntil = time
       flight = SKIPPED_FLIGHT
     },
@@ -185,6 +211,12 @@ export function createScenes(fades: SceneFades, cues: SceneCues) {
         }
         return
       }
+      if (name === 'rising') {
+        if (time < holdUntil + flight) return
+        start('duel')
+        cues.begin()
+        return
+      }
       if (name === 'fallen') fades.grey = 0.88 * ease((time - 0.2) / 1.9)
       if (!spoken && time >= WORDS_AT[name]) {
         spoken = true
@@ -210,6 +242,13 @@ export function createScenes(fades: SceneFades, cues: SceneCues) {
         const toHero = Math.atan2(hero.x - boss.x, hero.z - boss.z)
         const toCamera = Math.atan2(camera.position.x - boss.x, camera.position.z - boss.z)
         side = wrap(toCamera - toHero) < 0 ? -1 : 1
+      }
+      if (name === 'rising') {
+        risingView(cast, time)
+        const back = ease((time - holdUntil) / flight)
+        const share = calm ? (back < 0.5 && time > 0.3 ? 1 : 0) : ease((time - 0.12) / 0.9) * (1 - back)
+        blend(camera, share, calm ? 0 : 0.6 * back, 0)
+        return mix(fov, 40, share)
       }
       if (name === 'felled') {
         felledView(cast, time)
